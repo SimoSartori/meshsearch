@@ -360,7 +360,7 @@ void meshsearch::MeshGrid::build (const double* const X, const double* const Y, 
   if (!checkedProduct(nx, ny, total) || !checkedProduct(total, nz, total) || !checkedProduct(total, 8, entries))
     throw Error(too_many_cells);
   if (total >= std::vector<size_t>().max_size() || total > std::vector<CellBlock>().max_size()
-      || entries > std::vector<GridOffset>().max_size())
+      || entries > std::vector<MirrorEntry>().max_size())
     throw Error(too_many_cells);
 
   double omega[3] = {0., 0., 0.};
@@ -408,13 +408,16 @@ void meshsearch::MeshGrid::build (const double* const X, const double* const Y, 
   const unsigned int dim_mask = static_cast<unsigned int>
     (std::ceil(std::sqrt(3.)+std::sqrt(double(sum_sq))));
 
+  auto table = std::make_shared<MirrorTable>();
+  table->negMax = m_periodic[0] ? nC[0]/2 : nC[0]-1;
+  table->posMax = m_periodic[0] ? (nC[0]-1)/2 : nC[0]-1;
+
   std::vector<std::uint64_t> per_shell(dim_mask, 0);
-  const int far[3] = {std::max(-first[0], last[0]-1), std::max(-first[1], last[1]-1), std::max(-first[2], last[2]-1)};
+  const int far[3] = {table->negMax, std::max(-first[1], last[1]-1), std::max(-first[2], last[2]-1)};
   for (int a=0; a<=far[0]; ++a) {
-    const std::uint64_t wa = (a == 0) ? 1 : std::uint64_t(-a >= first[0])+std::uint64_t(a < last[0]);
     const std::uint64_t dx = (a > 0) ? a-1 : 0;
     for (int b=0; b<=far[1]; ++b) {
-      const std::uint64_t wb = (b == 0) ? wa : wa*(std::uint64_t(-b >= first[1])+std::uint64_t(b < last[1]));
+      const std::uint64_t wb = (b == 0) ? 1 : std::uint64_t(-b >= first[1])+std::uint64_t(b < last[1]);
       const std::uint64_t dy = (b > 0) ? b-1 : 0;
       const std::uint64_t dxy2 = dx*dx+dy*dy;
       for (int c=0; c<=far[2]; ++c) {
@@ -429,12 +432,12 @@ void meshsearch::MeshGrid::build (const double* const X, const double* const Y, 
     }
   }
 
-  auto mask = std::make_shared<std::vector<std::vector<GridOffset>>>(dim_mask);
-  for (size_t s=0; s<dim_mask; ++s) (*mask)[s].reserve(static_cast<size_t>(per_shell[s]));
+  table->shells.resize(dim_mask);
+  table->runs.resize(dim_mask);
+  for (size_t s=0; s<dim_mask; ++s) table->shells[s].reserve(static_cast<size_t>(per_shell[s]));
 
-  for (int i=first[0]; i<last[0]; ++i) {
-    const int abs_i = std::abs(i);
-    const std::uint64_t dx = (abs_i > 0) ? abs_i-1 : 0;
+  for (int a=0; a<=table->negMax; ++a) {
+    const std::uint64_t dx = (a > 0) ? a-1 : 0;
     const std::uint64_t dx2 = dx*dx;
     for (int j=first[1]; j<last[1]; ++j) {
       const int abs_j = std::abs(j);
@@ -447,23 +450,23 @@ void meshsearch::MeshGrid::build (const double* const X, const double* const Y, 
         std::uint64_t root = static_cast<std::uint64_t>(std::floor(std::sqrt(double(sum))));
         while (root*root > sum) --root;
         while ((root+1)*(root+1) <= sum) ++root;
-        if (root < dim_mask) (*mask)[static_cast<size_t>(root)].push_back({i, j, k});
+        if (root < dim_mask) {
+          const size_t s = static_cast<size_t>(root);
+          auto& shell = table->shells[s];
+          auto& starts = table->runs[s];
+          if (starts.empty() || starts.back().a != a) starts.push_back({shell.size(), a});
+          shell.push_back({j, k});
+        }
       }
     }
   }
 
-  auto runs = std::make_shared<std::vector<std::vector<size_t>>>(dim_mask);
-  for (size_t s=0; s<mask->size(); ++s) {
-    const auto& shell = (*mask)[s];
-    auto& starts = (*runs)[s];
-    for (size_t e=0; e<shell.size(); ++e)
-      if (e == 0 || shell[e].i != shell[e-1].i) starts.push_back(e);
-    starts.push_back(shell.size());
-    starts.shrink_to_fit();
+  for (size_t s=0; s<dim_mask; ++s) {
+    table->runs[s].push_back({table->shells[s].size(), 0});
+    table->runs[s].shrink_to_fit();
   }
 
-  m_mask = mask;
-  m_runs = runs;
+  m_table = table;
 
   const size_t total_cells = static_cast<size_t>(total);
   m_cells.assign(total_cells, CellBlock{0, 0, 0});
@@ -758,17 +761,19 @@ unsigned int meshsearch::MeshGrid::nearestObject (const double X, const double Y
   size_t finalSlot = no_slot;
   unsigned int maskInd = 0;
 
-  while (maskInd < m_mask->size()) {
+  while (maskInd < m_table->shells.size()) {
     if (shellBeyond(maskInd, m_cellsize, min_dist_sq)) break;
     window.update(min_dist_sq, true);
 
-    ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+    MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
     while (segments.next()) {
-      for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+      const std::int64_t i = segments.i;
+      for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
         if (!segments.holds(*entry)) continue;
-        const std::int64_t currX = std::int64_t(targetX)+entry->i;
+        const std::int64_t currX = std::int64_t(targetX)+i;
         const std::int64_t currY = std::int64_t(targetY)+entry->j;
         const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+        assert(insideBox(m_nCells, currX, currY, currZ));
         const CellBlock& block = m_cells[getLinearIndex(static_cast<unsigned int>(currX), static_cast<unsigned int>(currY), static_cast<unsigned int>(currZ))];
         if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, min_dist_sq)) continue;
         const size_t first = block.start;
@@ -818,17 +823,19 @@ unsigned int meshsearch::MeshGrid::nearestObject (const unsigned int index) cons
   size_t finalSlot = no_slot;
   unsigned int maskInd = 0;
 
-  while (maskInd < m_mask->size()) {
+  while (maskInd < m_table->shells.size()) {
     if (shellBeyond(maskInd, m_cellsize, min_dist_sq)) break;
     window.update(min_dist_sq, true);
 
-    ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+    MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
     while (segments.next()) {
-      for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+      const std::int64_t i = segments.i;
+      for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
         if (!segments.holds(*entry)) continue;
-        const std::int64_t currX = std::int64_t(targetX)+entry->i;
+        const std::int64_t currX = std::int64_t(targetX)+i;
         const std::int64_t currY = std::int64_t(targetY)+entry->j;
         const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+        assert(insideBox(m_nCells, currX, currY, currZ));
         const CellBlock& block = m_cells[getLinearIndex(static_cast<unsigned int>(currX), static_cast<unsigned int>(currY), static_cast<unsigned int>(currZ))];
         if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, min_dist_sq)) continue;
         const size_t first = block.start;
@@ -900,17 +907,19 @@ void meshsearch::MeshGrid::nearestObjects (const unsigned int N, const double X,
   {
     unsigned int maskInd = 0;
 
-    while (maskInd < m_mask->size()) {
+    while (maskInd < m_table->shells.size()) {
       if (shellBeyond(maskInd, m_cellsize, pq.T)) break;
       window.update(pq.T, true);
 
-      ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+      MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
       while (segments.next()) {
-        for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+        const std::int64_t i = segments.i;
+        for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
           if (!segments.holds(*entry)) continue;
-          const std::int64_t currX = std::int64_t(targetX)+entry->i;
+          const std::int64_t currX = std::int64_t(targetX)+i;
           const std::int64_t currY = std::int64_t(targetY)+entry->j;
           const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+          assert(insideBox(m_nCells, currX, currY, currZ));
           const CellBlock& block = m_cells[getLinearIndex(static_cast<unsigned int>(currX), static_cast<unsigned int>(currY), static_cast<unsigned int>(currZ))];
           if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, pq.T)) continue;
           const size_t first = block.start;
@@ -968,17 +977,19 @@ void meshsearch::MeshGrid::nearestObjects (const unsigned int N, const unsigned 
   {
     unsigned int maskInd = 0;
 
-    while (maskInd < m_mask->size()) {
+    while (maskInd < m_table->shells.size()) {
       if (shellBeyond(maskInd, m_cellsize, pq.T)) break;
       window.update(pq.T, true);
 
-      ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+      MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
       while (segments.next()) {
-        for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+        const std::int64_t i = segments.i;
+        for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
           if (!segments.holds(*entry)) continue;
-          const std::int64_t currX = std::int64_t(targetX)+entry->i;
+          const std::int64_t currX = std::int64_t(targetX)+i;
           const std::int64_t currY = std::int64_t(targetY)+entry->j;
           const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+          assert(insideBox(m_nCells, currX, currY, currZ));
           const CellBlock& block = m_cells[getLinearIndex(static_cast<unsigned int>(currX), static_cast<unsigned int>(currY), static_cast<unsigned int>(currZ))];
           if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, pq.T)) continue;
           const size_t first = block.start;
@@ -1053,7 +1064,7 @@ void meshsearch::MeshGrid::closeObjects (const double X, const double Y, const d
   const CellFaces faces = cellFaces(m_lims, m_nCells, m_cellsize);
   StepWindow window = plainWindow(faces, target, m_nCells, X, Y, Z);
 
-  const unsigned int nShells = static_cast<unsigned int>(m_mask->size());
+  const unsigned int nShells = static_cast<unsigned int>(m_table->shells.size());
   const unsigned int min_mask_idx = firstShell(faces, nShells, Rmin, Rmin_sq);
 
   std::vector<unsigned int> found;
@@ -1064,13 +1075,15 @@ void meshsearch::MeshGrid::closeObjects (const double X, const double Y, const d
     if (shellBeyond(maskInd, m_cellsize, Rmax_sq)) break;
     window.update(Rmax_sq, true);
 
-    ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+    MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
     while (segments.next()) {
-      for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+      const std::int64_t i = segments.i;
+      for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
         if (!segments.holds(*entry)) continue;
-        const std::int64_t currX = std::int64_t(targetX)+entry->i;
+        const std::int64_t currX = std::int64_t(targetX)+i;
         const std::int64_t currY = std::int64_t(targetY)+entry->j;
         const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+        assert(insideBox(m_nCells, currX, currY, currZ));
         const CellBlock& block = m_cells[getLinearIndex(static_cast<unsigned int>(currX), static_cast<unsigned int>(currY), static_cast<unsigned int>(currZ))];
         if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, Rmax_sq)) continue;
         const size_t first = block.start;
@@ -1125,7 +1138,7 @@ void meshsearch::MeshGrid::closeObjects (const unsigned int index, const double 
   const CellFaces faces = cellFaces(m_lims, m_nCells, m_cellsize);
   StepWindow window = plainWindow(faces, target, m_nCells, X, Y, Z);
 
-  const unsigned int nShells = static_cast<unsigned int>(m_mask->size());
+  const unsigned int nShells = static_cast<unsigned int>(m_table->shells.size());
   const unsigned int min_mask_idx = firstShell(faces, nShells, Rmin, Rmin_sq);
 
   std::vector<unsigned int> found;
@@ -1136,13 +1149,15 @@ void meshsearch::MeshGrid::closeObjects (const unsigned int index, const double 
     if (shellBeyond(maskInd, m_cellsize, Rmax_sq)) break;
     window.update(Rmax_sq, true);
 
-    ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+    MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
     while (segments.next()) {
-      for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+      const std::int64_t i = segments.i;
+      for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
         if (!segments.holds(*entry)) continue;
-        const std::int64_t currX = std::int64_t(targetX)+entry->i;
+        const std::int64_t currX = std::int64_t(targetX)+i;
         const std::int64_t currY = std::int64_t(targetY)+entry->j;
         const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+        assert(insideBox(m_nCells, currX, currY, currZ));
         const CellBlock& block = m_cells[getLinearIndex(static_cast<unsigned int>(currX), static_cast<unsigned int>(currY), static_cast<unsigned int>(currZ))];
         if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, Rmax_sq)) continue;
         const size_t first = block.start;

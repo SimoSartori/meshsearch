@@ -138,6 +138,17 @@ if (MESHSEARCH_BUILD_TESTS)
 
   add_test(NAME constructors COMMAND test_constructors)
 
+  # The walk test compiles the library sources itself with NDEBUG undefined,
+  # so the library's internal assertions run whatever the build type.
+  add_executable(test_walk_debug tests/test_walk_debug.cpp
+    src/MeshGrid.cpp src/MeshGridBatch.cpp src/MeshGridWhole.cpp)
+  target_include_directories(test_walk_debug PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include ${MESHSEARCH_GENERATED_DIR})
+  target_link_libraries(test_walk_debug PRIVATE Threads::Threads)
+  target_compile_options(test_walk_debug PRIVATE ${MESHSEARCH_PRIVATE_OPTIONS} -UNDEBUG)
+
+  add_test(NAME walk_debug COMMAND test_walk_debug)
+
   if (MESHSEARCH_BUILD_EXAMPLES)
     add_test(NAME example COMMAND example)
     add_test(NAME example_periodic COMMAND example_periodic)
