@@ -79,7 +79,7 @@ namespace {
   }
 
   template <class Each, class Emit>
-  class WholeVisit : public TallyTag<Each> {
+  class WholeVisit : public TallyTag<Each>, public CollectTag<Each> {
   public:
     using whole_rules = void;
 
@@ -99,6 +99,21 @@ namespace {
     MESHSEARCH_ALWAYS_INLINE void add (const size_t n)
     {
       m_each.add(n);
+    }
+
+    MESHSEARCH_ALWAYS_INLINE const unsigned int* ids (const size_t first) const
+    {
+      return m_each.ids(first);
+    }
+
+    MESHSEARCH_ALWAYS_INLINE unsigned int* room (const size_t n)
+    {
+      return m_each.room(n);
+    }
+
+    MESHSEARCH_ALWAYS_INLINE void keep (const size_t n)
+    {
+      m_each.keep(n);
     }
 
     void emit (const size_t first, const size_t count)

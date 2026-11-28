@@ -403,10 +403,16 @@ struct meshsearch::MeshGrid::Grouped {
            const size_t self = Q.self;
            std::vector<unsigned int>& found = bufs[q];
            const unsigned int* pub = g.m_toPublic.data()+first;
+           const size_t base = found.size();
+           found.resize(base+count);
+           unsigned int* dst = found.data()+base;
+           size_t kept = 0;
            scanBlock(g.m_X.data()+first, g.m_Y.data()+first, g.m_Z.data()+first, count, Q.x, Q.y, Q.z,
                      [&] (const size_t k, const double dist_sq) {
-                       if (first+k != self && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(pub[k]);
+                       dst[kept] = pub[k];
+                       kept += (first+k != self) & (dist_sq <= Rmax_sq) & (dist_sq >= Rmin_sq);
                      });
+           found.resize(base+kept);
          });
   }
 
@@ -959,10 +965,7 @@ void meshsearch::MeshGrid::closeAppend (std::vector<unsigned int>& out, double X
   found.swap(out);
 
   auto run = [&] (auto exclude) {
-    auto each = [&] (const size_t first, const size_t k, const double dist_sq) {
-      if ((!decltype(exclude)::value || first+k != self) && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq)
-        found.push_back(m_toPublic[first+k]);
-    };
+    CloseVisit<decltype(exclude)::value> each(found, m_toPublic.data(), self, Rmax_sq, Rmin_sq);
     if (Rmax >= m_closeFrom)
       walk(target, X, Y, Z, Rmin, [&] { return Rmax_sq; },
            wholeVisit(wholeTest(Rmax, Rmin, m_cellsize), each,

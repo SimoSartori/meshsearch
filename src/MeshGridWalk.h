@@ -426,6 +426,68 @@ namespace {
     using tally = void;
   };
 
+  template <class Visit, class = void>
+  struct Collect : std::false_type {};
+
+  template <class Visit>
+  struct Collect<Visit, std::void_t<typename Visit::collect>> : std::true_type {};
+
+  template <class Visit, class = void>
+  struct CollectTag {};
+
+  template <class Visit>
+  struct CollectTag<Visit, std::void_t<typename Visit::collect>> {
+    using collect = void;
+  };
+
+  template <bool Exclude>
+  class CloseVisit {
+  public:
+    using collect = void;
+
+    CloseVisit (std::vector<unsigned int>& found, const unsigned int* pub, const size_t self,
+                const double Rmax_sq, const double Rmin_sq)
+      : m_found(found), m_pub(pub), m_self(self), m_Rmax_sq(Rmax_sq), m_Rmin_sq(Rmin_sq) {}
+
+    MESHSEARCH_ALWAYS_INLINE bool hit (const size_t first, const size_t k, const double dist_sq) const
+    {
+      const size_t self = m_self;
+      const double Rmax_sq = m_Rmax_sq;
+      const double Rmin_sq = m_Rmin_sq;
+      return (!Exclude || first+k != self) & (dist_sq <= Rmax_sq) & (dist_sq >= Rmin_sq);
+    }
+
+    MESHSEARCH_ALWAYS_INLINE const unsigned int* ids (const size_t first) const
+    {
+      return m_pub+first;
+    }
+
+    MESHSEARCH_ALWAYS_INLINE unsigned int* room (const size_t n)
+    {
+      m_base = m_found.size();
+      m_found.resize(m_base+n);
+      return m_found.data()+m_base;
+    }
+
+    MESHSEARCH_ALWAYS_INLINE void keep (const size_t n)
+    {
+      m_found.resize(m_base+n);
+    }
+
+    void operator() (const size_t first, const size_t k, const double dist_sq)
+    {
+      if ((!Exclude || first+k != m_self) && dist_sq <= m_Rmax_sq && dist_sq >= m_Rmin_sq) m_found.push_back(m_pub[first+k]);
+    }
+
+  private:
+    std::vector<unsigned int>& m_found;
+    const unsigned int* m_pub;
+    size_t m_self;
+    double m_Rmax_sq;
+    double m_Rmin_sq;
+    size_t m_base = 0;
+  };
+
   template <bool Exclude>
   class CountVisit {
   public:
@@ -472,6 +534,7 @@ void meshsearch::MeshGrid::walkPeriodic (const std::array<unsigned int, 3>& targ
 {
   constexpr bool rules = WholeRules<std::decay_t<Visit>>::value;
   constexpr bool tally = Tally<std::decay_t<Visit>>::value;
+  constexpr bool collect = Collect<std::decay_t<Visit>>::value;
 
   const CellFaces faces = periodicFaces(m_lims, m_nCells, m_cellsize, m_periodic, m_omega);
 
@@ -560,6 +623,28 @@ void meshsearch::MeshGrid::walkPeriodic (const std::array<unsigned int, 3>& targ
         const double* x = m_X.data()+first;
         const double* y = m_Y.data()+first;
         const double* z = m_Z.data()+first;
+        if constexpr (collect) {
+          if (!end) {
+            if constexpr (rules) {
+              if (wholeShell) {
+                visit.emit(first, block.count);
+                continue;
+              }
+              if (verdicts ? visit.settle(faces, unwrapped[0], unwrapped[1], unwrapped[2], X, Y, Z, first, block.count)
+                           : cellBeyond(faces, unwrapped[0], unwrapped[1], unwrapped[2], X, Y, Z, threshold())) continue;
+            }
+            else if (cellBeyond(faces, unwrapped[0], unwrapped[1], unwrapped[2], X, Y, Z, threshold())) continue;
+          }
+          unsigned int* dst = visit.room(block.count);
+          const unsigned int* ids = visit.ids(first);
+          size_t kept = 0;
+          auto keepSlot = [&] (const size_t k, const double dist_sq) { dst[kept] = ids[k]; kept += visit.hit(first, k, dist_sq); };
+          if (end) scanImages(x, y, z, block.count, X, Y, Z, period, half, keepSlot);
+          else if (wrapped) scanShifted(x, y, z, block.count, X, Y, Z, shift[0], shift[1], shift[2], keepSlot);
+          else scanBlock(x, y, z, block.count, X, Y, Z, keepSlot);
+          visit.keep(kept);
+          continue;
+        }
         if constexpr (tally) {
           if (!end) {
             if constexpr (rules) {
@@ -627,6 +712,7 @@ void meshsearch::MeshGrid::walkPlain (const std::array<unsigned int, 3>& target,
 {
   constexpr bool rules = WholeRules<std::decay_t<Visit>>::value;
   constexpr bool tally = Tally<std::decay_t<Visit>>::value;
+  constexpr bool collect = Collect<std::decay_t<Visit>>::value;
 
   const int targetX = static_cast<int>(target[0]);
   const int targetY = static_cast<int>(target[1]);
@@ -671,6 +757,15 @@ void meshsearch::MeshGrid::walkPlain (const std::array<unsigned int, 3>& target,
         }
         else if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, threshold())) continue;
         const size_t first = block.start;
+        if constexpr (collect) {
+          unsigned int* dst = visit.room(block.count);
+          const unsigned int* ids = visit.ids(first);
+          size_t kept = 0;
+          scanBlock(m_X.data()+first, m_Y.data()+first, m_Z.data()+first, block.count, X, Y, Z,
+                    [&] (const size_t k, const double dist_sq) { dst[kept] = ids[k]; kept += visit.hit(first, k, dist_sq); });
+          visit.keep(kept);
+          continue;
+        }
         if constexpr (tally) {
           size_t hits = 0;
           scanBlock(m_X.data()+first, m_Y.data()+first, m_Z.data()+first, block.count, X, Y, Z,

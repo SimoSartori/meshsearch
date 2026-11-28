@@ -40,10 +40,7 @@ void meshsearch::MeshGrid::closeRules (std::vector<unsigned int>& out, const std
 
   walkPlain(target, X, Y, Z, Rmin, [&] { return Rmax_sq; },
             wholeVisit(wholeTest(Rmax, Rmin, m_cellsize),
-                       [&] (const size_t first, const size_t k, const double dist_sq) {
-                         if ((!Exclude || first+k != self) && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq)
-                           found.push_back(m_toPublic[first+k]);
-                       },
+                       CloseVisit<Exclude>(found, m_toPublic.data(), self, Rmax_sq, Rmin_sq),
                        [&] (const size_t first, const size_t count) {
                          const unsigned int* pub = m_toPublic.data()+first;
                          if (Exclude)
@@ -72,9 +69,7 @@ void meshsearch::MeshGrid::closeRulesPeriodic (std::vector<unsigned int>& out, c
 
   walkPeriodic(target, X, Y, Z, Rmin, [&] { return Rmax_sq; },
                wholeVisit(wholeTest(Rmax, Rmin, m_cellsize),
-                          [&] (const size_t first, const size_t k, const double dist_sq) {
-                            if (first+k != self && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(m_toPublic[first+k]);
-                          },
+                          CloseVisit<true>(found, m_toPublic.data(), self, Rmax_sq, Rmin_sq),
                           [&] (const size_t first, const size_t count) {
                             emitBlock(m_toPublic.data()+first, first, count, self,
                                       [&] (const unsigned int* begin, const unsigned int* end) { found.insert(found.end(), begin, end); });
