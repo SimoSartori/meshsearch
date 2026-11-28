@@ -408,7 +408,29 @@ void meshsearch::MeshGrid::build (const double* const X, const double* const Y, 
   const unsigned int dim_mask = static_cast<unsigned int>
     (std::ceil(std::sqrt(3.)+std::sqrt(double(sum_sq))));
 
+  std::vector<std::uint64_t> per_shell(dim_mask, 0);
+  const int far[3] = {std::max(-first[0], last[0]-1), std::max(-first[1], last[1]-1), std::max(-first[2], last[2]-1)};
+  for (int a=0; a<=far[0]; ++a) {
+    const std::uint64_t wa = (a == 0) ? 1 : std::uint64_t(-a >= first[0])+std::uint64_t(a < last[0]);
+    const std::uint64_t dx = (a > 0) ? a-1 : 0;
+    for (int b=0; b<=far[1]; ++b) {
+      const std::uint64_t wb = (b == 0) ? wa : wa*(std::uint64_t(-b >= first[1])+std::uint64_t(b < last[1]));
+      const std::uint64_t dy = (b > 0) ? b-1 : 0;
+      const std::uint64_t dxy2 = dx*dx+dy*dy;
+      for (int c=0; c<=far[2]; ++c) {
+        const std::uint64_t wc = (c == 0) ? wb : wb*(std::uint64_t(-c >= first[2])+std::uint64_t(c < last[2]));
+        const std::uint64_t dz = (c > 0) ? c-1 : 0;
+        const std::uint64_t sum = dxy2+dz*dz;
+        std::uint64_t root = static_cast<std::uint64_t>(std::floor(std::sqrt(double(sum))));
+        while (root*root > sum) --root;
+        while ((root+1)*(root+1) <= sum) ++root;
+        if (root < dim_mask) per_shell[static_cast<size_t>(root)] += wc;
+      }
+    }
+  }
+
   auto mask = std::make_shared<std::vector<std::vector<GridOffset>>>(dim_mask);
+  for (size_t s=0; s<dim_mask; ++s) (*mask)[s].reserve(static_cast<size_t>(per_shell[s]));
 
   for (int i=first[0]; i<last[0]; ++i) {
     const int abs_i = std::abs(i);

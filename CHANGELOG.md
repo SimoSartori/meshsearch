@@ -17,6 +17,9 @@
 
 - Building a grid needs less memory, its peak being the finished grid,
   and is faster, most of all from Python.
+- The table of cell offsets that the queries walk is allocated at its exact
+  size instead of growing as it is filled, so a grid with small cells needs
+  less memory, the same in every run, and is built faster.
 - In Python, an argument of the wrong shape raises meshsearch.Error, as in
   C++, also in the constructor.
 - Radius queries (`closeObjects`, `countObjects`) skip in bulk the cells of
