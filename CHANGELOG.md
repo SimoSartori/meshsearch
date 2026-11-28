@@ -20,6 +20,10 @@
 - The table of cell offsets that the queries walk is allocated at its exact
   size instead of growing as it is filled, so a grid with small cells needs
   less memory, the same in every run, and is built faster.
+- The table of cell offsets stores only the offsets with a non-negative first
+  component and the walk mirrors them, so it needs about half the memory and
+  is built faster. Results and their order are unchanged; a few queries on
+  clustered data are slightly slower.
 - In Python, an argument of the wrong shape raises meshsearch.Error, as in
   C++, also in the constructor.
 - Radius queries (`closeObjects`, `countObjects`) skip in bulk the cells of

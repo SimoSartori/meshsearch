@@ -328,23 +328,25 @@ struct meshsearch::MeshGrid::Grouped {
 
     const std::int64_t tx = target[0], ty = target[1], tz = target[2];
     const size_t ny = g.m_nCells[1], nz = g.m_nCells[2];
-    const unsigned int nShells = static_cast<unsigned int>(g.m_mask->size());
+    const unsigned int nShells = static_cast<unsigned int>(g.m_table->shells.size());
     const unsigned int min_mask_idx = firstShell(faces, nShells, Rmin, Rmin_sq);
 
     for (unsigned int maskInd=min_mask_idx; maskInd<nShells; maskInd++) {
       if (shellBeyond(maskInd, g.m_cellsize, Rmax_sq)) break;
-      ShellSegments<GridOffset> segments((*g.m_mask)[maskInd], (*g.m_runs)[maskInd], all, maskInd);
+      MirrorSegments<MirrorTable> segments(*g.m_table, maskInd, all);
       while (segments.next()) {
-        for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+        const std::int64_t i = segments.i;
+        for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
           if (!segments.holds(*entry)) continue;
-          const std::int64_t currX = tx+entry->i;
+          const std::int64_t currX = tx+i;
           const std::int64_t currY = ty+entry->j;
           const std::int64_t currZ = tz+entry->k;
+          assert(insideBox(g.m_nCells, currX, currY, currZ));
           const CellBlock& block = g.m_cells[(size_t(currX)*ny+size_t(currY))*nz+size_t(currZ)];
           if (block.count == 0) continue;
           for (size_t q=0; q<m; ++q) {
             const Query& Q = queries[q];
-            if (entry->i < Q.lo[0] || entry->i > Q.hi[0] || entry->j < Q.lo[1] || entry->j > Q.hi[1]
+            if (i < Q.lo[0] || i > Q.hi[0] || entry->j < Q.lo[1] || entry->j > Q.hi[1]
                 || entry->k < Q.lo[2] || entry->k > Q.hi[2]) continue;
             if (cellBeyond(faces, currX, currY, currZ, Q.x, Q.y, Q.z, Rmax_sq)) continue;
             hit(q, block.start, block.count, Rmax_sq, Rmin_sq);

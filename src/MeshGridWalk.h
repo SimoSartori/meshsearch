@@ -14,6 +14,7 @@
 #include "meshsearch/MeshGrid.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -98,6 +99,13 @@ namespace {
       const double dz = minimumImage(z[k]-Z, period[2], half[2]);
       visit(k, dx*dx+dy*dy+dz*dz);
     }
+  }
+
+  [[maybe_unused]] inline bool insideBox (const std::array<unsigned int, 3>& nCells,
+                                          const std::int64_t x, const std::int64_t y, const std::int64_t z)
+  {
+    return x >= 0 && x < std::int64_t(nCells[0]) && y >= 0 && y < std::int64_t(nCells[1])
+      && z >= 0 && z < std::int64_t(nCells[2]);
   }
 
   using Lims = std::array<std::array<double,2>,3>;
@@ -309,44 +317,49 @@ namespace {
   }
 
 
-  template <class Offset>
-  class ShellSegments {
+  template <class Table>
+  class MirrorSegments {
   public:
-    const Offset* begin = nullptr;
-    const Offset* end = nullptr;
+    using Entry = typename Table::Entry;
 
-    MESHSEARCH_NOINLINE ShellSegments (const std::vector<Offset>& shell, const std::vector<size_t>& runs, const StepWindow& w,
-                   const unsigned int shellIndex)
-      : m_e(shell.data()), m_runs(runs.data()), m_nRuns(runs.size()-1),
-        m_ihi(w.hi[0]), m_jlo(w.lo[1]), m_jhi(w.hi[1]), m_klo(w.lo[2]), m_khi(w.hi[2])
+    const Entry* begin = nullptr;
+    const Entry* end = nullptr;
+    std::int64_t i = 0;
+
+    MESHSEARCH_NOINLINE MirrorSegments (const Table& table, const unsigned int shellIndex, const StepWindow& w)
+      : m_e(table.shells[shellIndex].data()), m_r(table.runs[shellIndex].data()),
+        m_jlo(w.lo[1]), m_jhi(w.hi[1]), m_klo(w.lo[2]), m_khi(w.hi[2])
     {
-      const std::int64_t extent = std::int64_t(shellIndex)+1;
-      if (w.lo[0] <= -extent && w.hi[0] >= extent && w.lo[1] <= -extent && w.hi[1] >= extent) {
-        m_whole = true;
-        return;
+      const size_t nRuns = table.runs[shellIndex].size()-1;
+      const std::int64_t nlo = std::max<std::int64_t>(0, -w.hi[0]);
+      const std::int64_t nhi = std::min<std::int64_t>(table.negMax, -w.lo[0]);
+      const std::int64_t plo = std::max<std::int64_t>(1, w.lo[0]);
+      const std::int64_t phi = std::min<std::int64_t>(table.posMax, w.hi[0]);
+      if (nlo <= nhi) {
+        m_negFirst = lowerRun(nRuns, nlo);
+        m_negEnd = lowerRun(nRuns, nhi+1);
       }
-      size_t a = 0, b = m_nRuns;
-      while (a < b) {
-        const size_t m = (a+b)/2;
-        if (m_e[m_runs[m]].i < w.lo[0]) a = m+1;
-        else b = m;
+      if (plo <= phi) {
+        m_pos = lowerRun(nRuns, plo);
+        m_posEnd = lowerRun(nRuns, phi+1);
       }
-      m_run = a;
     }
 
     MESHSEARCH_ALWAYS_INLINE bool next ()
     {
-      if (m_whole) {
-        if (m_run > 0 || m_nRuns == 0) return false;
-        m_run = 1;
-        begin = m_e;
-        end = m_e+m_runs[m_nRuns];
-        return true;
-      }
-      for (; m_run<m_nRuns; ++m_run) {
-        size_t p = m_runs[m_run];
-        if (m_e[p].i > m_ihi) break;
-        size_t q = m_runs[m_run+1];
+      for (;;) {
+        size_t r;
+        if (m_negEnd > m_negFirst) {
+          r = --m_negEnd;
+          i = -std::int64_t(m_r[r].a);
+        }
+        else if (m_pos < m_posEnd) {
+          r = m_pos++;
+          i = m_r[r].a;
+        }
+        else return false;
+        size_t p = m_r[r].start;
+        size_t q = m_r[r+1].start;
         if (m_e[p].j < m_jlo) {
           size_t hi = q;
           while (p < hi) {
@@ -364,26 +377,33 @@ namespace {
           }
         }
         if (p == q) continue;
-        ++m_run;
         begin = m_e+p;
         end = m_e+q;
         return true;
       }
-      return false;
     }
 
-    MESHSEARCH_ALWAYS_INLINE bool holds (const Offset& entry) const
+    MESHSEARCH_ALWAYS_INLINE bool holds (const Entry& entry) const
     {
       return entry.k >= m_klo && entry.k <= m_khi;
     }
 
   private:
-    const Offset* m_e;
-    const size_t* m_runs;
-    size_t m_nRuns;
-    std::int64_t m_ihi, m_jlo, m_jhi, m_klo, m_khi;
-    bool m_whole = false;
-    size_t m_run = 0;
+    MESHSEARCH_ALWAYS_INLINE size_t lowerRun (const size_t nRuns, const std::int64_t a) const
+    {
+      size_t lo = 0, hi = nRuns;
+      while (lo < hi) {
+        const size_t m = (lo+hi)/2;
+        if (m_r[m].a < a) lo = m+1;
+        else hi = m;
+      }
+      return lo;
+    }
+
+    const Entry* m_e;
+    const typename Table::Run* m_r;
+    std::int64_t m_jlo, m_jhi, m_klo, m_khi;
+    size_t m_negFirst = 0, m_negEnd = 0, m_pos = 0, m_posEnd = 0;
   };
 
   template <class Visit, class = void>
@@ -464,7 +484,7 @@ void meshsearch::MeshGrid::walkPeriodic (const std::array<unsigned int, 3>& targ
     half[a] = m_periodic[a] ? m_period[a]*0.5 : std::numeric_limits<double>::infinity();
   }
 
-  const unsigned int nShells = static_cast<unsigned int>(m_mask->size());
+  const unsigned int nShells = static_cast<unsigned int>(m_table->shells.size());
 
   unsigned int firstShellIndex = 0;
   const double Rmin_sq = Rmin*Rmin;
@@ -507,17 +527,19 @@ void meshsearch::MeshGrid::walkPeriodic (const std::array<unsigned int, 3>& targ
       verdicts = visit.shellVerdicts(maskInd, m_cellsize, m_slack);
     }
 
-    ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+    MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
     while (segments.next()) {
-      for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+      const std::int64_t i = segments.i;
+      for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
         if (!segments.holds(*entry)) continue;
-        const std::int64_t step[3] = {entry->i, entry->j, entry->k};
+        const std::int64_t step[3] = {i, entry->j, entry->k};
         std::int64_t unwrapped[3], cell[3];
         double shift[3];
         bool inside = true, end = false, wrapped = false;
 
         for (int a=0; a<3; ++a) {
           const std::int64_t u = where[a]+step[a];
+          assert(m_periodic[a] || (u >= 0 && u < cells[a]));
           unwrapped[a] = u;
           shift[a] = 0.;
           if (!m_periodic[a]) {
@@ -613,7 +635,7 @@ void meshsearch::MeshGrid::walkPlain (const std::array<unsigned int, 3>& target,
   const CellFaces faces = cellFaces(m_lims, m_nCells, m_cellsize);
   StepWindow window = plainWindow(faces, target, m_nCells, X, Y, Z);
 
-  const unsigned int nShells = static_cast<unsigned int>(m_mask->size());
+  const unsigned int nShells = static_cast<unsigned int>(m_table->shells.size());
   const unsigned int min_mask_idx = firstShell(faces, nShells, Rmin, Rmin*Rmin);
 
   unsigned int wholeEnd = 0;
@@ -628,13 +650,15 @@ void meshsearch::MeshGrid::walkPlain (const std::array<unsigned int, 3>& target,
       verdicts = visit.shellVerdicts(maskInd, m_cellsize, 0.);
     }
 
-    ShellSegments<GridOffset> segments((*m_mask)[maskInd], (*m_runs)[maskInd], window, maskInd);
+    MirrorSegments<MirrorTable> segments(*m_table, maskInd, window);
     while (segments.next()) {
-      for (const GridOffset* entry=segments.begin; entry!=segments.end; ++entry) {
+      const std::int64_t i = segments.i;
+      for (const MirrorEntry* entry=segments.begin; entry!=segments.end; ++entry) {
         if (!segments.holds(*entry)) continue;
-        const std::int64_t currX = std::int64_t(targetX)+entry->i;
+        const std::int64_t currX = std::int64_t(targetX)+i;
         const std::int64_t currY = std::int64_t(targetY)+entry->j;
         const std::int64_t currZ = std::int64_t(targetZ)+entry->k;
+        assert(insideBox(m_nCells, currX, currY, currZ));
         const CellBlock& block = m_cells[size_t(static_cast<unsigned int>(currX))*size_t(m_nCells[1])*size_t(m_nCells[2])+size_t(static_cast<unsigned int>(currY))*size_t(m_nCells[2])+size_t(static_cast<unsigned int>(currZ))];
         if constexpr (rules) {
           if (block.count == 0) continue;

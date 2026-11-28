@@ -607,10 +607,23 @@ namespace meshsearch {
 
   private:
 
-    struct GridOffset {
-      int i;
+    struct MirrorEntry {
       int j;
       int k;
+    };
+
+    struct MirrorRun {
+      size_t start;
+      int a;
+    };
+
+    struct MirrorTable {
+      using Entry = MirrorEntry;
+      using Run = MirrorRun;
+      std::vector<std::vector<MirrorEntry>> shells;
+      std::vector<std::vector<MirrorRun>> runs;
+      int negMax = 0;
+      int posMax = 0;
     };
 
     struct CellBlock {
@@ -644,8 +657,7 @@ namespace meshsearch {
     double m_slack = 0.;
     std::array<double, 3> m_slack_axis = {0., 0., 0.};
 
-    std::shared_ptr<const std::vector<std::vector<GridOffset>>> m_mask;
-    std::shared_ptr<const std::vector<std::vector<size_t>>> m_runs;
+    std::shared_ptr<const MirrorTable> m_table;
 
     std::vector<CellBlock> m_cells;
 
