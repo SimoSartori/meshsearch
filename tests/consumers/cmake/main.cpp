@@ -1,6 +1,7 @@
 // Runs the determinism cases against the meshsearch found through the wheel
 // and compares them with the reference file given as the only argument,
-// tests/determinism_hashes.json.
+// tests/determinism_hashes.json. determinism.cmake adds this program to the
+// build of the CMake consumer, examples/downstream/cmake.
 
 #include "../common/determinism.h"
 

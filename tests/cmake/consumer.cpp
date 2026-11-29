@@ -1,5 +1,6 @@
-// A minimal consumer of meshsearch, built by the two projects next to it: one
-// finds the installed package, the other includes the source tree. Each must
+// A minimal consumer of meshsearch, built by the projects next to it: one
+// finds the installed package, one includes the source tree, and one uses
+// either CMake block of README.md. Each must
 // compile against the header, link meshsearch::meshsearch and get the answer
 // right, which is all a consumer's build can tell about the packaging.
 

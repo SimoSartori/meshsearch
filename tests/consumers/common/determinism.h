@@ -1,6 +1,7 @@
 // The determinism cases of tests/test_determinism.py, computed in C++ against
-// the meshsearch a consumer's build found. Each consumer in tests/consumers
-// compares them with tests/determinism_hashes.json: equal hashes show that the
+// the meshsearch a consumer's build found. tests/consumers/run.sh adds them
+// to the build of each consumer in examples/downstream and compares them with
+// tests/determinism_hashes.json: equal hashes show that the
 // sources the package ships compiled into the same library, with the flags
 // the results depend on reaching them.
 
