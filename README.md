@@ -49,7 +49,7 @@ platform's library directory), the headers `meshsearch/MeshGrid.h` and
 `-DCMAKE_PREFIX_PATH=/path/to/prefix` if the prefix is not a standard one:
 
 ```cmake
-find_package(meshsearch 0.3 CONFIG REQUIRED)
+find_package(meshsearch 1.0 CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE meshsearch::meshsearch)
 ```
 
@@ -59,7 +59,7 @@ Or build it as part of your project, under the same target name:
 include(FetchContent)
 FetchContent_Declare(meshsearch
   GIT_REPOSITORY https://github.com/SimoSartori/meshsearch.git
-  GIT_TAG        v0.3.0)
+  GIT_TAG        v1.0.0)
 FetchContent_MakeAvailable(meshsearch)
 target_link_libraries(your_target PRIVATE meshsearch::meshsearch)
 ```
@@ -81,6 +81,10 @@ Built as part of your project, by `FetchContent` or by the CMake package of a
 pip install, meshsearch takes your build type: configure with
 `-DCMAKE_BUILD_TYPE=Release`, or another optimised configuration, or it
 compiles unoptimised.
+
+A request for version 1.0 accepts any 1.x release. Within 1.x the interface
+stays source-compatible: code written against 1.0 compiles with every later
+1.x, but must be recompiled.
 <!-- docs:install-end -->
 
 <!-- docs:example-start -->

@@ -60,7 +60,8 @@ differ.
   stay valid after the grid is gone.
 - **Reusing memory.** C++ queries that return a container (all but
   `get_objectsInCell`) also have a form writing into one passed after the
-  other arguments; Python batches with a result of known shape take `out=`.
+  other arguments, before `workers` where there is one; Python batches with a
+  result of known shape take `out=`.
   See the [guide](batches.md#reusing-memory-between-calls).
 - **Negative numbers.** The unsigned C++ types cannot express them; in Python
   a negative index raises `meshsearch.IndexError` (and `is_alive` answers
