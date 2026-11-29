@@ -2,7 +2,8 @@
 Author: Simone Sartori (simone.sartori@inaf.it, simosart23@gmail.com)
 
 meshsearch is a C++17 library, with Python bindings, for exact neighbour
-searches in three-dimensional point sets. On ten million points it builds its
+searches in three-dimensional point sets. On ten million points, on an Apple
+M1 Pro, it builds its
 index seven to eight and a half times faster than scipy's `cKDTree`, and at a
 cell side of one mean separation it answers every query measured faster too
 ([performance](https://simosartori.github.io/meshsearch/benchmark.html)).
@@ -25,7 +26,7 @@ is built on the same code. Documentation for both:
 pip install meshsearch
 ```
 
-Wheels are published for Linux (x86_64 and aarch64) and macOS (arm64 and
+Wheels are published for glibc Linux (x86_64 and aarch64) and macOS (arm64 and
 x86_64); elsewhere pip builds the module from source, which needs CMake 3.16
 or later and a C++17 compiler. The wheels include free-threaded CPython 3.14t, where the module runs
 without re-enabling the GIL
@@ -65,8 +66,8 @@ target_link_libraries(your_target PRIVATE meshsearch::meshsearch)
 
 The option `MESHSEARCH_INSTALL` (on by default) determines whether meshsearch adds
 its install rules to the build that includes it. Its tests and examples
-(`MESHSEARCH_BUILD_TESTS`, `MESHSEARCH_BUILD_EXAMPLES`) are built only when
-meshsearch is the top-level project.
+(`MESHSEARCH_BUILD_TESTS`, `MESHSEARCH_BUILD_EXAMPLES`) are built by default
+only when meshsearch is the top-level project.
 
 Or use the meshsearch that pip installed: its wheel carries the headers, the
 sources and a CMake package that builds `meshsearch::meshsearch` in your tree.

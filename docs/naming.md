@@ -59,9 +59,9 @@ differ.
   batch offsets `std::uint64_t` and `int64`. Python arrays own their data and
   stay valid after the grid is gone.
 - **Reusing memory.** C++ queries that return a container (all but
-  `get_objectsInCell`) also have a form writing into one passed last; Python
-  batches with a result of known shape take `out=`. See the
-  [guide](batches.md#reusing-memory-between-calls).
+  `get_objectsInCell`) also have a form writing into one passed after the
+  other arguments; Python batches with a result of known shape take `out=`.
+  See the [guide](batches.md#reusing-memory-between-calls).
 - **Negative numbers.** The unsigned C++ types cannot express them; in Python
   a negative index raises `meshsearch.IndexError` (and `is_alive` answers
   `False`), and a negative `n` raises `meshsearch.Error`.

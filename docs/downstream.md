@@ -14,7 +14,8 @@ thread library. It compiles meshsearch's sources with `-ffp-contract=off` and
 `-fno-math-errno`, which your own sources do not get: the first keeps
 distances, and with them boundary and tie decisions, the same on every
 platform, so your build returns the same results, in the same order, as every
-other build of the same version. The sources are part of your build, so the
+other build of the same version, unless those options change floating-point
+semantics, as `-ffast-math` does. The sources are part of your build, so the
 compile options of the directory that calls `find_package`, warnings as errors
 for one, apply to them too.
 
@@ -46,6 +47,10 @@ and its `CMakeLists.txt`:
 ```{literalinclude} ../examples/downstream/python/CMakeLists.txt
 :language: cmake
 ```
+
+The complete packages, with their sources, are in
+[`examples/downstream`](https://github.com/SimoSartori/meshsearch/tree/main/examples/downstream);
+the module is installed into the package directory named in `wheel.packages`.
 
 Two things follow from how the build environment is assembled. numpy, the
 wheel's only dependency, is installed into it as well. And scikit-build-core

@@ -24,14 +24,13 @@ separation = (1.0 / n_objects) ** (1 / 3)
 grid = meshsearch.MeshGrid(x, y, z, 2 * separation, limits=[[0.0, 1.0]] * 3)
 
 # Query points go in as three arrays, the same shape as the constructor takes.
-# Any array-like will do: a float64 or integer array is read as it is, without
-# a copy, and a list or a float32 array is converted by numpy first. What
-# selects the batched form is an argument that has a length, in place of a
-# number.
+# Any array-like will do: a float64 or integer array is used as it is, and a
+# list or a float32 array is converted by numpy first. What selects the
+# batched form is an argument that has a length, in place of a number.
 queries = rng.random((50_000, 3))
-qx = np.ascontiguousarray(queries[:, 0])
-qy = np.ascontiguousarray(queries[:, 1])
-qz = np.ascontiguousarray(queries[:, 2])
+qx = queries[:, 0]
+qy = queries[:, 1]
+qz = queries[:, 2]
 
 print(f"{len(grid)} objects, {len(qx)} query points\n")
 
