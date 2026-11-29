@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-11-29
 
 ### Breaking
 
@@ -176,9 +176,8 @@ Code written for 0.2 needs these changes:
 - The constructor raises `meshsearch::Error` for a cellsize whose reciprocal
   overflows a double, and for a box whose squared diagonal overflows a double
   (an extent of about 1e154 along an axis).
-- The CMake package version file will use `SameMajorVersion` from 1.0, so a
-  request for major version N accepts any N.x.y; 0.x versions keep
-  `SameMinorVersion`.
+- The CMake package version file uses `SameMajorVersion`, so a request for
+  major version N accepts any N.x.y; 0.x versions keep `SameMinorVersion`.
 - The library and the Python module are also compiled with
   `-fno-math-errno`. Results are unchanged.
 - The documentation is rewritten: a guide covering the box and the fitted

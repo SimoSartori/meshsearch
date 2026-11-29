@@ -101,7 +101,7 @@ The version
    :type: str
 
    The version of the library the module was built from, a string such as
-   ``"0.3.0"``; the same as ``MESHSEARCH_VERSION`` in C++.
+   ``"1.0.0"``; the same as ``MESHSEARCH_VERSION`` in C++.
 
 The command line
 ----------------

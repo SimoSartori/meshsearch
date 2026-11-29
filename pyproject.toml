@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "meshsearch"
-version = "0.3.0"
+version = "1.0.0"
 description = "Exact neighbour searches in three-dimensional point sets, from C++17 and Python"
 readme = "README.md"
 requires-python = ">= 3.10"
