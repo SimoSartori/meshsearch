@@ -12,9 +12,20 @@
 - Grids can be built from pointers to three coordinate arrays, or to one
   array of interleaved x, y, z, in C++, and from an (N, 3) array in Python.
   Contiguous float64 input is read without a copy.
+- The wheel carries the C++ headers, the library's sources and a CMake
+  package that builds the static library `meshsearch::meshsearch` from them in
+  the consumer's tree, so a C++ project, or a Python package built with
+  scikit-build-core, can `find_package(meshsearch)` from a pip install. No
+  library is prebuilt; the compile flags the results depend on apply to
+  meshsearch's sources only.
+- `python -m meshsearch --cmake-dir` prints the directory to pass to CMake as
+  `meshsearch_DIR`.
 
 ### Changed
 
+- In Python, meshsearch is a package and its compiled module is
+  `meshsearch._core`. The public names, their module, `meshsearch`, and their
+  behaviour are unchanged.
 - Building a grid needs less memory, its peak being the finished grid,
   and is faster, most of all from Python.
 - The table of cell offsets that the queries walk is allocated at its exact

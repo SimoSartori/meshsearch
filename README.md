@@ -56,6 +56,14 @@ target_link_libraries(your_target PRIVATE meshsearch::meshsearch)
 
 The option `MESHSEARCH_INSTALL` (on by default) determines whether meshsearch adds
 its install rules to the build that includes it.
+
+Or use the meshsearch that pip installed: its wheel carries the headers, the
+sources and a CMake package that builds `meshsearch::meshsearch` in your tree.
+Configure with `-Dmeshsearch_DIR="$(python -m meshsearch --cmake-dir)"`; a
+scikit-build-core package that lists meshsearch among its build requirements
+finds it with no setting. The
+[guide](https://simosartori.github.io/meshsearch/guide.html#using-meshsearch-from-another-package)
+explains both.
 <!-- docs:install-end -->
 
 <!-- docs:example-start -->

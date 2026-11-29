@@ -38,6 +38,15 @@ The version
    The version of the library the module was built from, a string such as
    ``"0.3.0"``; the same as ``MESHSEARCH_VERSION`` in C++.
 
+The command line
+----------------
+
+``python -m meshsearch --cmake-dir`` prints the directory that holds the
+package's ``meshsearchConfig.cmake``, to pass to CMake as
+``-Dmeshsearch_DIR``. The `guide <guide.html#using-meshsearch-from-another-package>`__
+explains how a C++ project, or a Python package with a compiled module of its
+own, uses it.
+
 Errors
 ------
 

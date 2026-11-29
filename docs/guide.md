@@ -507,3 +507,70 @@ threads, which share one grid.
 `meshsearch.__version__` in Python, and `MESHSEARCH_VERSION` in C++ from the
 header `meshsearch/Version.h`, give the version the library was built as; the
 header also defines `MESHSEARCH_VERSION_MAJOR`, `_MINOR` and `_PATCH`.
+
+## Using meshsearch from another package
+
+The wheel that `pip install meshsearch` installs carries the C++ library as
+source, for packages that build on it: the headers, the library's sources and
+a CMake package. `find_package(meshsearch)` reads that package, which creates
+the static library target `meshsearch::meshsearch` in your build, from those
+sources, with your compiler and your build type. No library is prebuilt, so
+nothing has to match the compiler or the standard library the wheel was built
+with. Build in Release, or another optimised configuration: the library's
+speed assumes it.
+
+The target requires C++17 of whatever links it and brings the platform's
+thread library. It compiles meshsearch's sources with `-ffp-contract=off` and
+`-fno-math-errno`, which your own sources do not get: the first keeps
+distances, and with them boundary and tie decisions, the same on every
+platform, so your build returns the same results, in the same order, as every
+other build of the same version. The sources are part of your build, so the
+compile options of the directory that calls `find_package`, warnings as errors
+for one, apply to them too.
+
+`python -m meshsearch --cmake-dir` prints the directory that holds the CMake
+package. A plain CMake project passes it as `meshsearch_DIR`:
+
+```
+cmake -S . -B build -Dmeshsearch_DIR="$(python -m meshsearch --cmake-dir)"
+```
+
+with a `CMakeLists.txt` such as this one, which builds and runs in the
+project's CI against an installed wheel:
+
+```{literalinclude} ../tests/consumers/cmake/CMakeLists.txt
+:language: cmake
+```
+
+A Python package built with scikit-build-core needs no setting: it lists
+meshsearch among its build requirements, pip installs the wheel into the
+isolated build environment, and scikit-build-core puts that environment's
+site-packages on CMake's search path, where `find_package` finds it. The
+`pyproject.toml`:
+
+```{literalinclude} ../tests/consumers/python/pyproject.toml
+:language: toml
+```
+
+and its `CMakeLists.txt`:
+
+```{literalinclude} ../tests/consumers/python/CMakeLists.txt
+:language: cmake
+```
+
+Two things follow from how the build environment is assembled. numpy, the
+wheel's only dependency, is installed into it as well. And scikit-build-core
+searches the site-packages of the interpreter that runs pip before those of the
+build environment, so a meshsearch already installed there is the one found;
+the version given to `find_package` is still checked against it. The C++ code
+compiled into your module is therefore the meshsearch it uses at run time.
+
+Your extension module then holds its own copy of the library. It shares no
+types with meshsearch's Python module: a grid built in one cannot be passed to
+the other.
+
+The classic CMake install, described in the [README](https://github.com/SimoSartori/meshsearch#install),
+installs a prebuilt static archive with its own CMake package, under the same
+target name, for projects that do not go through pip.
+The wheel's CMake package is for builds driven by pip: a package installed with
+a plain CMake install uses a meshsearch installed the same way.
