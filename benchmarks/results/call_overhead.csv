@@ -1,7 +1,8 @@
 query,per_call_us_median,per_call_us_median_with_scipy_and_sklearn_imported
-nearest; three Python floats,1.06,1.09
-nearest; numpy float64 row unpacked,1.49,1.64
-k10,4.38,4.46
-radius 2 mean separations,8.01,7.96
+nearest; three Python floats,0.25,0.25
+nearest; numpy float64 row unpacked,0.79,0.91
+k10,1.51,1.64
+radius 2 mean separations,2.95,2.96
+count 2 mean separations,1.21,1.29
 contains,0.05,0.05
 is_alive,0.04,0.04
