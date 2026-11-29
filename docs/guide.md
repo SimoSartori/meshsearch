@@ -17,13 +17,16 @@ keeps no reference to the caller's arrays. The library prescribes no unit:
 coordinates, the cell side and every radius must be in the same one.
 
 An *object* is a point held by the grid, and its *index* is its position in
-the arrays passed to the constructor, or its row in an array of points. Indices are stable for the life of the
-grid: removing an object leaves its index permanently invalid, adding one
-issues a new index, and no index is reused or renumbered.
+the arrays passed to the constructor, or its row in an array of points.
+Indices are stable for the life of the grid: removing an object leaves its
+index permanently invalid, adding one issues a new index, and no index is
+reused or renumbered.
 
 The *box* is the region in which the grid accepts points. Every member that
 takes a point, a query point or a new object, raises `Error` for a point
-outside it; only `contains`, which tests a point, does not. It is set in one of two ways.
+outside it; only `contains`, which tests a point, does not.
+
+The box is set in one of two ways.
 
 - **Explicit limits**, `{{xlo, xhi}, {ylo, yhi}, {zlo, zhi}}`, describe the
   region to which the points and every later query point belong: the survey
@@ -52,6 +55,21 @@ explicit limits.
 :end-at: "meshsearch::MeshGrid grid(X, Y, Z, cellsize, options);"
 ```
 
+The same points as one array of rows, an (N, 3) array in Python and
+interleaved triples in C++, build the same grid:
+
+```{literalinclude} ../examples/example.py
+:language: python
+:start-at: "pos = np.column_stack((x, y, z))"
+:end-at: "from_rows = meshsearch.MeshGrid(pos, cellsize, limits=limits)"
+```
+
+```{literalinclude} ../examples/example.cpp
+:language: cpp
+:start-at: "std::vector<double> XYZ;"
+:end-at: "const meshsearch::MeshGrid interleaved(XYZ.data(), n, cellsize, options);"
+```
+
 The box is then extended to a whole number of cells. On each axis that is not
 periodic it is widened symmetrically, so `get_lims()` (`lims` in Python) can
 be slightly larger than the limits given, and always contains them; a point
@@ -78,17 +96,24 @@ neighbours in a uniform distribution. For a million objects in the unit cube,
 between the optima of the different queries. If one kind of query dominates,
 move towards its optimum:
 
-- **nearest and *N* nearest:** lower, 1 to 1.5 mean separations;
+- **nearest and *N* nearest:** lower, 1 to 1.5 mean separations. Below one
+  mean separation the [memory](#memory) grows as the cube of the reduction:
+  on a million uniform points, 0.5 mean separations found the nearest object
+  12 per cent faster than 1.5, at eight times the memory, slowed the other
+  queries, and was not faster on the clustered set;
 - **balls and shells:** higher, since the work grows with the radius measured
-  in cells. A cell side of about 1.5 times the radius is a good choice.
+  in cells. At a radius of two mean separations, the radius query was fastest
+  at the largest side tried, four, and within 6 per cent (uniform) and 14 per
+  cent (clustered) of that at three; for other radii, measure.
 
 **On clustered data, measure.** The optimum depends on how strongly the data
 cluster and where the queries fall, and on the clustered set of the
 performance page it differs from the uniform one. Build grids at a few cell
 sides between 1 and 4 mean separations and time a batch of queries
-like your own. `benchmarks/benchmark_cellsize.py` does this for the sets of
-the performance page and reports the occupancy of the cells; its source shows
-the steps to repeat on your own points.
+like your own.
+[`benchmarks/benchmark_cellsize.py`](https://github.com/SimoSartori/meshsearch/blob/main/benchmarks/benchmark_cellsize.py)
+does this for the sets of the performance page and reports the occupancy of
+the cells; its source shows the steps to repeat on your own points.
 
 The measurements are on the [performance page](benchmark.md#cell-side).
 
@@ -105,7 +130,8 @@ object already in the grid.
   `Rmin <= d <= Rmax`: a *ball* when `Rmin` is 0, its default, and a *shell*
   otherwise. Both ends are included, so `Rmin == Rmax` selects the objects at
   exactly that distance. `Rmax` may be `+inf`. A ball extending past the box
-  is truncated at its faces.
+  is truncated at its faces, except along a periodic axis, where it wraps
+  ([periodic boxes](#periodic-boxes)).
 - `countObjects` returns the number of objects `closeObjects` would return
   for the same arguments, without collecting them.
 
@@ -138,12 +164,16 @@ carries no meaning; see [reproducibility](#reproducibility).
 
 `contains(x, y, z)` reports whether a point lies in the box, which is the
 test every member taking a point applies. It is false for a NaN coordinate,
-and never raises. `isAlive(index)` (`is_alive` in Python) reports whether an
-index names an object still in the grid; it is the one member taking an index
-that does not raise, and returns false for an index out of range or removed,
-and in Python for a negative one. Both also take a batch and return one flag
+and never raises for a value of the right type. `isAlive(index)` (`is_alive`
+in Python) reports whether an index names an object still in the grid; it is
+the one member taking an index that does not raise for a value of the right
+type, and returns false for an index out of range or removed, and in Python
+for a negative one. Both also take a batch and return one flag
 per entry: a `std::vector<std::uint8_t>` of 0 and 1 in C++, a `bool` array in
-Python. They serve to screen a batch before it is queried.
+Python. They serve to screen a batch before it is queried. In the batch
+examples of this guide, `x, y, z` are `n_objects` = 200,000 uniform points
+in the unit cube, `qx, qy, qz` are 50,000 uniform query points, and `bad_x`
+is `qx` with entry 99 moved outside the box.
 
 ```{literalinclude} ../examples/example_batch.py
 :language: python
@@ -185,12 +215,12 @@ of one index.
 ```
 
 **Results are in input order.** The result of query `i` is in position `i`,
-and equals that of the single query, in the same order, although a large
-batch is processed internally in the order of the cells.
+and equals that of the single query, in the same order.
 
-**A batch is faster than a loop of single queries**, in Python by about the
+**In Python a batch is faster than a loop of single queries**, by about the
 cost of a call per query; the [performance page](benchmark.md#per-call) gives
-the figures.
+the figures. In C++ a batch can share its queries among
+[workers](#workers).
 
 **The shape of the result.** The batches of `nearestObject` and
 `nearestObjects` are rectangular: a vector of
@@ -211,7 +241,7 @@ Python), since a batch can find more than 2³² objects in total.
 
 ```{literalinclude} ../examples/example_batch.py
 :language: python
-:start-at: "indices, offsets = grid.close_objects(qx, qy, qz, radius)"
+:start-at: "radius = 0.02"
 :end-at: "assert np.array_equal(counts, within)"
 ```
 
@@ -269,8 +299,8 @@ counts, a `std::vector<std::uint8_t>` for flags, a `MeshGrid::Batch` for a
 batch of balls or shells. The container is cleared, then filled, and keeps
 its capacity, so with single queries and small batches a container declared
 outside a loop stops allocating once it has reached the largest result. A
-large batch still allocates working space on every call, and the cell-ordered
-batch of `closeObjects` allocates its `indices` anew. In the index batches of `nearestObject` and
+large batch may still allocate working space of its own on every call. In
+the index batches of `nearestObject` and
 `nearestObjects` the container may be the index vector itself. If the call
 throws, the content of the container is unspecified.
 
@@ -304,17 +334,18 @@ Any axis of the grid can be *periodic*, as in a simulation box: distances
 along it are measured the short way round, as if the box repeated without end
 along that axis. This is the *minimum image* convention: of all the periodic
 images of an object, a query considers only the nearest, and so finds each
-object at most once.
+object at most once. Below, `x, y, z` are `n` = 5,000 uniform points in the
+unit cube.
 
 ```{literalinclude} ../examples/example_periodic.py
 :language: python
-:start-at: "cellsize = 2 * (1.0 / n) ** (1 / 3)"
+:start-at: "# Two objects on opposite sides of the x faces"
 :end-at: "limits=[[0, 1], [0, 1], [0, 1]], periodic=True)"
 ```
 
 ```{literalinclude} ../examples/example_periodic.cpp
 :language: cpp
-:start-at: "const double cellsize = 2.*std::cbrt(1./double(n));"
+:start-at: "// Two objects on opposite sides of the x faces"
 :end-at: "meshsearch::MeshGrid grid(X, Y, Z, cellsize, options);"
 ```
 
@@ -327,17 +358,33 @@ be mixed, for instance in a slab periodic in two directions.
 `hi - lo`. Its box is exactly the limits, neither widened nor extended to
 whole cells. Coordinates are never wrapped: a point outside the limits is an
 error, so coordinates must be wrapped into the box before the grid is built.
-Points at `lo` and at `hi` are both accepted, and along that axis their
-distance is 0. An axis of zero extent cannot be periodic.
+Query points and new objects must also lie within the limits; nothing is
+wrapped. Points at `lo` and at `hi` are both accepted, and along that axis
+their distance is 0. An axis of zero extent cannot be periodic. Reducing a
+coordinate modulo the period brings it into the box:
+
+```{literalinclude} ../examples/example_periodic.py
+:language: python
+:start-at: "# Positions from a simulation can drift"
+:end-at: "inside = grid.contains(wrapped, middle, middle)"
+```
+
+```{literalinclude} ../examples/example_periodic.cpp
+:language: cpp
+:start-at: "// Positions from a simulation can drift"
+:end-at: "const std::vector<std::uint8_t> inside = grid.contains(wrapped, middle, middle);"
+```
 
 **The periods must share one cell side.** All cells are cubes of one side, so
 every period must be an integer multiple of the shortest: a box of 1 by 1 by 2
-is accepted, 1 by 1 by 1.5 is not. The match is checked to a relative 10⁻¹²,
-which absorbs the rounding of limits such as `0.1 * 3`.
+is accepted, 1 by 1 by 1.5 is not. Only the periodic axes count, so the
+second box is accepted with its third axis not periodic. The match is checked
+to a relative 10⁻¹², which absorbs the rounding of limits such as `0.1 * 3`.
 
 **The cell side used can be smaller than the one requested.** The grid uses
 the largest side that divides the shortest period without exceeding the
-requested one: with a period of 1 and a request of 0.234, five cells of 0.2.
+requested one: with a period of 1 and a request of 0.234, five cells of 0.2;
+a request at or above the shortest period gives cells as long as that period.
 `get_cellsize()` (`cellsize` in Python) returns the side used. Non-periodic
 axes use the same side and are extended to whole cells as usual. With no
 periodic axis, the side is exactly the one requested.
@@ -345,8 +392,10 @@ periodic axis, the side is exactly the one requested.
 **Any radius is valid.** A ball may be larger than the box, and `Rmax` may be
 `+inf`: since each object is found once, at its nearest image, a ball of
 infinite radius returns every object exactly once, and `nearestObjects` can
-request as many objects as the grid holds. Along a periodic axis the search
-covers at most half a period on either side of the query point.
+request as many objects as the grid holds. Along a periodic axis of period
+*L* the displacement is taken in [−*L*/2, *L*/2), so the search covers half a
+period on either side of the query point, and an object exactly half a period
+away is found once.
 
 ```{literalinclude} ../examples/example_periodic.py
 :language: python
@@ -362,8 +411,8 @@ covers at most half a period on either side of the query point.
 
 **The cost.** A periodic query also visits the cells across the faces, and
 tests the wrap in the end cells of each periodic axis. Batched queries on a
-grid periodic along all three axes took up to 50 per cent longer than on the
-same points without periodicity; see the
+grid periodic along all three axes took up to about half as long again as on
+the same points without periodicity; see the
 [performance page](benchmark.md#periodic-boxes). A grid with no periodic axis
 does none of this work.
 
@@ -382,9 +431,10 @@ the life of the grid.
 
 Neither call releases memory: a removed object's storage remains allocated,
 and a cell that fills up moves its objects to a larger block, leaving the old
-one unused. Additions and removals suit occasional changes. **To add more
-than a few per cent of the objects, build a new grid** from the full set of
-coordinates; the new grid is compact.
+one unused. Additions and removals suit occasional changes. **To add a
+large share of the objects, build a new grid** from the full set of
+coordinates: additions do not compact the storage, and the new grid is
+compact.
 
 ## Memory
 
@@ -393,12 +443,14 @@ Each object costs **37 bytes**: its coordinates and the bookkeeping that maps
 indices to storage. Each cell costs **48 bytes** on a grid with no periodic
 axis: 16 for the cell and 32 for its share of a table of cell offsets that the
 queries walk. Along a periodic axis the table needs fewer entries, so a grid
-periodic along all three axes spends **about 20 bytes** per cell. On a grid of
-a million cells or fewer, a part of the table whose size does not depend on
-the number of cells adds up to about 12 bytes per cell. At one mean
-separation there are about as many cells as objects: at ten million objects, 353 MiB for the objects and 461 MiB for the
-cells, about 0.8 GiB; at two mean separations there are an eighth as many
-cells. Empty cells cost the same as full ones, which matters on clustered
+periodic along all three axes spends **about 20 bytes** per cell. The table
+also holds a few lists for each distance from a cell, whose number grows with
+the cells along an axis rather than with their total: they matter only on
+small grids, adding about 12 bytes per cell at 15,625 cells, 2.6 at a million
+and under 1 at ten million. At one mean separation there are about as many
+cells as objects: at ten million objects, 353 MiB for the objects and
+461 MiB for the cells, about 0.8 GiB; at two mean separations there are an
+eighth as many cells. Empty cells cost the same as full ones, which matters on clustered
 data.
 
 Construction allocates nothing beyond the grid itself, and the process grows
@@ -430,12 +482,16 @@ errors included, but not exhaustion of memory or, in Python, a `TypeError`.
 - the constructor: coordinate arrays of different lengths, a coordinate that
   is not finite or lies outside the limits, a cell side that is not finite and
   positive, limits that are not finite or have `lo > hi`, no points and no
-  limits, a periodic axis without limits or whose period is not an integer
-  multiple of the shortest or is below 2⁻¹⁰⁰⁰, and a grid too large to address
-  (a cell side tiny against the box, more than 4,294,967,295 objects, or a box
-  so large that distances across it overflow a double). Python also requires
-  the limits to be three pairs, and the coordinates to be one-dimensional
-  arrays, or `pos` of shape (N, 3). A failed constructor builds nothing.
+  limits, a periodic axis without limits, whose period is not an integer
+  multiple of the shortest or is below 2⁻¹⁰⁰⁰, or whose limits are too large
+  to shift by the period, and a grid too large to address (a cell side tiny
+  against the box or whose reciprocal overflows, more than 2,147,483,647
+  cells along an axis, more than 4,294,967,295 objects, or a box so large
+  that distances across it overflow a double). In C++ a null pointer with a
+  count above zero is refused. Python also requires the limits to be three
+  pairs (a flat list of two numbers is a `TypeError`), and the coordinates to
+  be one-dimensional arrays, or `pos` of shape (N, 3). A failed constructor
+  builds nothing.
 - a query point outside the box, and any point query on a default-constructed
   C++ grid, which has no box;
 - a negative or NaN radius, or `Rmin > Rmax`;
@@ -446,7 +502,8 @@ errors included, but not exhaustion of memory or, in Python, a `TypeError`.
 - a batch of `nearestObjects` whose result, queries times *N*, is too large
   to count;
 - a batch whose coordinate arrays differ in length, or, in Python, an
-  argument that is not one-dimensional;
+  argument that is not one-dimensional, a number among arrays included;
+- a number of workers that is 0 or below −1;
 - `addObject` for a point outside the box, or once 4,294,967,295 indices have
   been issued.
 
@@ -480,21 +537,21 @@ same rules.
 ## Workers
 
 Every batch can share its queries among threads, which it starts for the
-call. Its last argument gives their number: `meshsearch::Workers` in C++,
-after `Rmin` where there is one, and the keyword-only `workers=` in Python.
-One, the default, runs the batch in the calling thread. **Results do not
-depend on the number of workers**: any number gives the same indices and
+call. Its last argument gives their number, at least 1, or −1:
+`meshsearch::Workers` in C++, after `Rmin` where there is one, and the
+keyword-only `workers=` in Python. One, the default, runs the batch in the
+calling thread. **Results do not depend on the number of workers**: any number gives the same indices and
 counts, in the same order, and the same error on invalid input.
 
 ```{literalinclude} ../examples/example.py
 :language: python
-:start-at: "alone = grid.nearest_objects(10, qx, qy, qz)"
+:start-at: "qx, qy, qz = rng.random(10_000), rng.random(10_000), rng.random(10_000)"
 :end-at: "assert all(np.array_equal(a, b) for a, b in zip(balls, grid.close_objects(qx, qy, qz, 0.05)))"
 ```
 
 ```{literalinclude} ../examples/example.cpp
 :language: cpp
-:start-at: "const meshsearch::Workers every(-1);"
+:start-at: "std::vector<double> QX, QY, QZ;"
 :end-at: "&& balls.indices == single.indices && balls.offsets == single.offsets;"
 ```
 
@@ -504,7 +561,7 @@ assigns, elsewhere every core of the machine. On processors whose cores differ
 in speed, such as Apple's, a number equal to the fast cores can be quicker: on
 the machine of the [performance page](benchmark.md#workers), eight workers
 beat ten on clustered data at 10⁷ points. A number above the cores is
-accepted but gains nothing. A batch too small to share uses fewer threads, or
+accepted. A batch too small to share uses fewer threads, or
 one, and if a thread cannot be started the batch continues on fewer.
 
 More than one worker suits a large batch in a process that is otherwise idle.
@@ -514,10 +571,11 @@ compete for the same cores.
 
 ## Reproducibility
 
-**The same input gives the same results, in the same order, on Linux and
-macOS, on x86-64 and ARM, with any number of threads and of workers.** The same input
-means the same coordinates in the same order, the same cell side and options,
-the same sequence of additions and removals, and the same queries. This
+**The same input gives the same results, in the same order, with the same
+version of the library, on Linux and macOS, on x86-64 and ARM, with any
+number of threads and of workers.** The same input means the same
+coordinates in the same order, the same cell side and options, the same
+sequence of additions and removals, and the same queries. This
 covers the order of the indices `closeObjects` returns, the order of objects
 within a cell that `get_objectsInCell` reports, and every batch; a batch's
 result equals that of its single queries. A copy of a grid answers every
@@ -549,12 +607,12 @@ header also defines `MESHSEARCH_VERSION_MAJOR`, `_MINOR` and `_PATCH`.
 
 The wheel that `pip install meshsearch` installs carries the C++ library as
 source, for packages that build on it: the headers, the library's sources and
-a CMake package. `find_package(meshsearch)` reads that package, which creates
-the static library target `meshsearch::meshsearch` in your build, from those
-sources, with your compiler and your build type. No library is prebuilt, so
-nothing has to match the compiler or the standard library the wheel was built
-with. Build in Release, or another optimised configuration: the library's
-speed assumes it.
+a CMake package, which needs CMake 3.16 or later. `find_package(meshsearch)`
+reads that package, which creates the static library target
+`meshsearch::meshsearch` in your build, from those sources, with your compiler
+and your build type. No library is prebuilt, so nothing has to match the
+compiler or the standard library the wheel was built with. Build in an
+optimised configuration, as on every route ([install](index.md#install)).
 
 The target requires C++17 of whatever links it and brings the platform's
 thread library. It compiles meshsearch's sources with `-ffp-contract=off` and
@@ -569,13 +627,12 @@ for one, apply to them too.
 package. A plain CMake project passes it as `meshsearch_DIR`:
 
 ```
-cmake -S . -B build -Dmeshsearch_DIR="$(python -m meshsearch --cmake-dir)"
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -Dmeshsearch_DIR="$(python -m meshsearch --cmake-dir)"
 ```
 
-with a `CMakeLists.txt` such as this one, which builds and runs in the
-project's CI against an installed wheel:
+with a `CMakeLists.txt` such as this one:
 
-```{literalinclude} ../tests/consumers/cmake/CMakeLists.txt
+```{literalinclude} ../examples/downstream/cmake/CMakeLists.txt
 :language: cmake
 ```
 
@@ -583,15 +640,15 @@ A Python package built with scikit-build-core needs no setting: it lists
 meshsearch among its build requirements, pip installs the wheel into the
 isolated build environment, and scikit-build-core puts that environment's
 site-packages on CMake's search path, where `find_package` finds it. The
-`pyproject.toml`:
+`pyproject.toml` of a package whose extension module is written with nanobind:
 
-```{literalinclude} ../tests/consumers/python/pyproject.toml
+```{literalinclude} ../examples/downstream/python/pyproject.toml
 :language: toml
 ```
 
 and its `CMakeLists.txt`:
 
-```{literalinclude} ../tests/consumers/python/CMakeLists.txt
+```{literalinclude} ../examples/downstream/python/CMakeLists.txt
 :language: cmake
 ```
 
@@ -599,15 +656,22 @@ Two things follow from how the build environment is assembled. numpy, the
 wheel's only dependency, is installed into it as well. And scikit-build-core
 searches the site-packages of the interpreter that runs pip before those of the
 build environment, so a meshsearch already installed there is the one found;
-the version given to `find_package` is still checked against it. The C++ code
-compiled into your module is therefore the meshsearch it uses at run time.
+the version given to `find_package` is still checked against it. The library
+compiled into your module is the version the build found.
 
-Your extension module then holds its own copy of the library. It shares no
-types with meshsearch's Python module: a grid built in one cannot be passed to
-the other.
+meshsearch is linked into your module statically: it is needed to build the
+module, not to run it, and belongs in your `dependencies` only if your
+package also imports `meshsearch`. Your module holds its own copy of the
+library and shares no types with meshsearch's Python module: a grid built in
+one cannot be passed to the other. Nor does it share meshsearch's binding
+library: the CMake package brings none, so your module may use any version of
+nanobind, another binding library, or the C API. The CMake package stops with
+an error if your build already has a target named `meshsearch`; rename that
+target.
 
 The classic CMake install, described in the [README](https://github.com/SimoSartori/meshsearch#install),
 installs a prebuilt static archive with its own CMake package, under the same
-target name, for projects that do not go through pip.
-The wheel's CMake package is for builds driven by pip: a package installed with
-a plain CMake install uses a meshsearch installed the same way.
+target name, for projects that do not go through pip. Use the wheel's CMake
+package when pip builds your package, and the classic install when your
+project is itself installed with CMake; the same `CMakeLists.txt` works with
+either.

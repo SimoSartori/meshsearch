@@ -3,10 +3,10 @@ query kinds, swept over cell sides of a half to four mean separations (in
 half steps up to three) at two data sizes.
 
 The cell side is meshsearch's one tuning parameter. A fine grid holds few
-objects per cell and many cells; a coarse one the reverse, and every cell
-costs memory (its block, and eight entries per cell in the shared offset
-table), so the cell count and the memory with it fall as the cube of the
-factor. The radius is held at twice the mean separation so that the answer
+objects per cell and many cells; a coarse one the reverse. Every cell costs
+memory, 48 bytes with no periodic axis (16 for its block, 32 for its share of
+the offset table) and about 20 with three, so the memory of the cells falls as
+the cube of the factor, while the 37 bytes per object remain. The radius is held at twice the mean separation so that the answer
 stays the same size at every cell side (about 33 neighbours on uniform data).
 
 The tables on the documentation's performance page, docs/benchmark.md, were

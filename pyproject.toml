@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "meshsearch"
 version = "0.3.0"
-description = "A uniform cubic mesh over a set of points, for neighbour queries"
+description = "Exact neighbour searches in three-dimensional point sets, from C++17 and Python"
 readme = "README.md"
 requires-python = ">= 3.10"
 license = "BSD-3-Clause"

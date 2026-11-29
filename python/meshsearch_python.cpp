@@ -762,7 +762,7 @@ NB_MODULE(_core, m)
       "A grid can be copied with copy.copy and copy.deepcopy; the copy is\n"
       "independent and answers every query as the original does. Grids are not\n"
       "picklable: for parallel work use threads, which share one grid, or\n"
-      "rebuild the grid in each process from the coordinates, which is fast.")
+      "rebuild the grid in each process from the coordinates.")
 
     .def("__init__",
          [](meshsearch::MeshGrid* self,

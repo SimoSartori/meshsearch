@@ -1,10 +1,9 @@
 """Batched queries: many query points answered in one call.
 
-Crossing the Python boundary costs about a microsecond per call, which is real
-work when the query itself takes one or two. The batched forms hand the whole
-array of query points across once, and a large batch
-is answered in an order that follows the grid's cells, which is faster again.
-Results always come back in query order.
+Each Python call has a fixed cost, a quarter of a microsecond on the machine
+of the performance page, which is a sizeable share of a query that itself
+takes one; the batched forms pay it once. Results always come back in query
+order.
 
     pip install meshsearch
     python examples/example_batch.py
@@ -40,9 +39,9 @@ print(f"{len(grid)} objects, {len(qx)} query points\n")
 #    order. The result indexes straight back into the coordinate arrays.
 nearest = grid.nearest_object(qx, qy, qz)
 print(f"nearest_object -> {nearest.dtype} {nearest.shape}")
-separation = np.sqrt((x[nearest] - qx) ** 2 + (y[nearest] - qy) ** 2
-                     + (z[nearest] - qz) ** 2)
-print(f"  mean distance to the nearest object: {separation.mean():.5f}")
+distance_to_nearest = np.sqrt((x[nearest] - qx) ** 2 + (y[nearest] - qy) ** 2
+                              + (z[nearest] - qz) ** 2)
+print(f"  mean distance to the nearest object: {distance_to_nearest.mean():.5f}")
 
 # 2. The five nearest to each query point, nearest first. This one is
 #    rectangular -- every query returns exactly five -- so it comes back as a
@@ -50,7 +49,7 @@ print(f"  mean distance to the nearest object: {separation.mean():.5f}")
 five = grid.nearest_objects(5, qx, qy, qz)
 print(f"nearest_objects -> {five.dtype} {five.shape}")
 print(f"  the fifth-nearest is at least as far as the first for every query: "
-      f"{bool(np.all(np.sqrt((x[five[:, 4]] - qx) ** 2 + (y[five[:, 4]] - qy) ** 2 + (z[five[:, 4]] - qz) ** 2) >= separation))}")
+      f"{bool(np.all(np.sqrt((x[five[:, 4]] - qx) ** 2 + (y[five[:, 4]] - qy) ** 2 + (z[five[:, 4]] - qz) ** 2) >= distance_to_nearest))}")
 
 # 3. Only the number of objects within a radius of each query point. No index
 #    is collected, so this is cheaper than close_objects when the counts are
@@ -59,7 +58,7 @@ radius = 0.02
 within = grid.count_objects(qx, qy, qz, radius)
 print(f"count_objects -> {within.dtype} {within.shape}, mean {within.mean():.2f}")
 
-# 4. A shell around each query point. The count varies per query, so the result
+# 4. A ball around each query point. The count varies per query, so the result
 #    cannot be rectangular. It comes back in compressed-row form: one flat
 #    array of every result, and an offsets array saying where each query's
 #    results begin and end.
@@ -100,7 +99,7 @@ mean_distance = np.divide(summed, counts, out=np.zeros(len(qx)), where=counts > 
 
 print(f"\n  mean neighbour distance, averaged over queries that have one: "
       f"{mean_distance[counts > 0].mean():.5f}")
-print(f"  and the shell holds them all: "
+print(f"  and the ball holds them all: "
       f"{bool(np.all(distance <= radius + 1e-12))}")
 
 # The same trick answers questions that span queries. Which object turns up as

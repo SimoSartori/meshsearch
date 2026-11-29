@@ -17,13 +17,13 @@ x, y, z = rng.random(n), rng.random(n), rng.random(n)
 
 # The box. Give the limits of the region the points and every later query
 # point belong to, here the unit cube. Without limits the box is fitted to the
-# points, and a query point outside their range raises meshsearch.Error.
+# points, and a query point outside their range can raise meshsearch.Error.
 limits = [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
 
 # The cell side, the one tuning parameter. The mean separation of n points in
-# a volume V is (V / n) ** (1/3). On uniform data the guide advises starting
-# between 1.5 and 2.5 mean separations, here two, and shows what other choices
-# cost. Coordinates, cell side and radii share one unit, whatever it is.
+# a volume V is (V / n) ** (1/3). Here it is two mean separations; the guide
+# explains the choice and what other choices cost. Coordinates, cell side and
+# radii share one unit, whatever it is.
 volume = 1.0
 separation = (volume / n) ** (1 / 3)
 cellsize = 2 * separation

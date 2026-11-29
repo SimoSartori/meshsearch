@@ -25,7 +25,15 @@ Construction is 7.2 to 8.5 times faster than `cKDTree`'s. The nearest object
 is found 1.6 to 2.0 times faster and the ten nearest 1.6 times faster; the
 radius query is 1.6 times faster on uniform data, 1.7 times on the periodic
 set and 5.8 times on clustered data. The cost is memory: the process grows by
-1.3 to 2.3 times as much as with `cKDTree`.
+1.3 to 2.3 times as much as with `cKDTree`. On clustered data the grid
+allocates 820 MiB, more than the growth measured from Python shows (see
+[memory](#memory)).
+
+The summary is at 1 *s*, where the nearest object is found fastest at this
+size. At 2 *s*, the middle of the range the guide suggests starting from, the
+process grows by about as much as with `cKDTree`, 12 per cent less on the
+periodic set; the radius query is 3.6 to 10.5 times faster than `cKDTree`'s,
+and the nearest and the ten nearest 1.3 to 2.0 times faster.
 
 ## Method
 
@@ -37,17 +45,22 @@ set and 5.8 times on clustered data. The cost is memory: the process grows by
 
 Each row is one library at one size, run in its own process, on one thread
 except in the [workers](#workers) table, with no other benchmark running. A
-query time is the median of three runs, five in the cell-side sweep. Each run
+query time is the median of three runs; the cell-side sweep was run five
+times, and gives the median of its five such medians. Each run
 draws 10,000 new query points in random order, the same draws for every
 library, so that no run finds the cells or tree nodes it visits already in
 the processor's cache. *Batched* is one call for all 10,000 points; *per call*
 is one Python call per point. *Memory* is the growth of the process's resident
 size during construction. Every structure is built with its default
-parameters, meshsearch with the unit cube as explicit limits.
+parameters, meshsearch with the unit cube as explicit limits. The trees keep
+a reference to the caller's array; meshsearch copies the coordinates, which
+its growth includes (229 MiB at 10⁷ points). `cKDTree` also returns
+distances, meshsearch indices only.
 
 **Variation between runs.** The cell-side sweep was run five times, which
 measures how much one row varies from run to run: the largest of the five
-values minus the smallest, relative to their median. Over the 78 batched
+values minus the smallest, relative to their median; since each value is a
+median of three runs, a single run varies more. Over the 78 batched
 query times of the sweep this spread has a median of 7 per cent; 55 of the 78
 lie within 10 per cent, and the largest is 21 per cent. Over the 26
 construction times the median spread is 5 per cent and the largest 22 per
@@ -106,15 +119,16 @@ Batched queries. The trees have no cell side; meshsearch is shown at 1, 2 and
 | | k = 10 (µs per query) | 3.34 | 3.97 | 5.03 | 5.24 | 174.98 |
 | | radius (µs per query) | 7.91 | 4.37 | 3.55 | 45.99 | 39.12 |
 
-Construction is 6.0 to 28 times faster than either tree's, 6.0 to 8.8 times
+Construction is 6.0 to 27 times faster than either tree's, 6.0 to 8.8 times
 at 1 *s*. At 1 *s* meshsearch is faster than `cKDTree` on every query, by
 1.2 to 5.8 times; at 2 *s* also, the nearest object 1.4 to 1.9 times, the ten
 nearest 1.2 to 1.7 times and the radius query 3.6 to 11 times. At 4 *s* its
 radius query is 4.5 to 13 times faster than `cKDTree`'s, while the nearest
-and the ten nearest are level with it: `cKDTree`'s time is 0.97 to 1.23 times
-meshsearch's for the nearest object, 0.87 to 1.11 times for the ten nearest.
-`BallTree` is the slowest of the three on every query except the clustered
-radius query, where it is faster than `cKDTree`.
+and the ten nearest are within 23 per cent of it either way: `cKDTree`'s time
+is 0.97 to 1.23 times meshsearch's for the nearest object, 0.87 to 1.11 times
+for the ten nearest. At 10⁶ and 10⁷ points `BallTree` is the slowest of the
+three on every query except the clustered radius query, where it is faster
+than `cKDTree`.
 
 ## Periodic boxes
 
@@ -146,10 +160,10 @@ at 10⁷ points the grid used 0.004630 for a requested 0.004642 (1 *s*),
 | | | k = 10 (µs per query) | 4.02 | 4.47 | 5.89 | 6.77 |
 | | | radius (µs per query) | 9.38 | 4.94 | 4.31 | 54.27 |
 
-Against the same grid without periodic axes, batched queries took between
-2 and 47 per cent more time. At 1 *s* meshsearch remains faster than
-`cKDTree` on every query, by 1.5 to 6.3 times. The periodic grid needs less
-memory than the one without periodic axes, 547 MiB against 819 MiB at 10⁷
+Against the same grid without periodic axes, on the machine above, batched
+queries took between 2 and 47 per cent more time. At 1 *s* meshsearch remains
+faster than `cKDTree` on every query, by 1.5 to 6.3 times. The periodic grid
+needs less memory than the one without periodic axes, 547 MiB against 819 MiB at 10⁷
 points and 1 *s*, since its table of cell offsets is smaller (see
 [memory](#memory)).
 
@@ -158,7 +172,7 @@ points and 1 *s*, since its table of cell offsets is smaller (see
 One Python call per query point, in µs per query, with the same fresh query
 points as the batched tables.
 
-| data | points | query | meshsearch, 1 *s* | meshsearch, 2 *s* | meshsearch, 4 *s* | cKDTree | BallTree |
+| data | points | query (µs per query) | meshsearch, 1 *s* | meshsearch, 2 *s* | meshsearch, 4 *s* | cKDTree | BallTree |
 |---|---|---|---|---|---|---|---|
 | uniform | 10⁶ | nearest | 1.89 | 1.66 | 2.12 | 9.50 | 47.53 |
 | | | k = 10 | 4.10 | 3.67 | 4.81 | 13.05 | 57.12 |
@@ -174,7 +188,8 @@ points as the batched tables.
 | | | radius | 9.78 | 6.32 | 5.24 | 33.60 | 8,201.07 |
 
 A meshsearch call costs 0.55 to 0.9 µs more than the same query in a batch for
-the nearest object, and up to 2.0 µs more for the radius query; a `cKDTree`
+the nearest object, including unpacking a numpy row, and up to 2.0 µs more
+for the radius query; a `cKDTree`
 call for the nearest object costs 9.4 to 10.6 µs. meshsearch is faster per
 call on every query in every row, by at least 1.27 times; the periodic rows
 are in the data files.
@@ -200,10 +215,11 @@ by up to 15 per cent.
 
 A large batch is answered internally in the order of the cells, and the
 results are returned in input order. One call of 10⁵ or
-10⁶ fresh uniform query points in random order; the *input order* columns are
+10⁶ fresh uniform query points in random order, on grids with no periodic
+axis; the *input order* columns are
 the same points in batches small enough to be answered in the order given. In µs per query.
 
-| grid | queries | query | meshsearch, 1 *s* | input order, 1 *s* | meshsearch, 4 *s* | input order, 4 *s* | cKDTree |
+| grid | queries | query (µs per query) | meshsearch, 1 *s* | input order, 1 *s* | meshsearch, 4 *s* | input order, 4 *s* | cKDTree |
 |---|---|---|---|---|---|---|---|
 | 10⁶ | 10⁵ | nearest | 0.51 | 0.93 | 0.92 | 1.33 | 1.59 |
 | 10⁶ | 10⁵ | k = 10 | 1.38 | 2.58 | 2.88 | 3.34 | 3.55 |
@@ -219,8 +235,7 @@ the same points in batches small enough to be answered in the order given. In µ
 | 10⁷ | 10⁶ | radius | 2.89 | 6.00 | 0.94 | 2.17 | 10.04 |
 
 The cell order makes queries 1.4 to 2.2 times faster at 1 *s* and 1.2 to 2.3
-times faster at 4 *s*. A program that can present its query points in spatial
-order obtains the same gain with batches of any size. On large batches at
+times faster at 4 *s*. On large batches at
 1 *s* meshsearch is 2.4 to 4.2 times faster than `cKDTree` on every query.
 
 ## Workers
@@ -231,7 +246,7 @@ fresh query points per run, against `cKDTree` with `workers=1` and
 `return_length=True`, within 2 *s*. On this machine −1 means ten threads, on
 eight performance and two efficiency cores. In µs per query.
 
-| data | points | query | meshsearch, 1 | 2 | 4 | 8 | −1 | cKDTree, 1 | cKDTree, −1 |
+| data | points | query (µs per query) | meshsearch, `workers=1` | `workers=2` | `workers=4` | `workers=8` | `workers=-1` | cKDTree, `workers=1` | cKDTree, `workers=-1` |
 |---|---|---|---|---|---|---|---|---|---|
 | uniform | 10⁶ | nearest | 0.926 | 0.488 | 0.249 | 0.150 | 0.136 | 1.659 | 0.354 |
 | | | k = 10 | 2.525 | 1.296 | 0.659 | 0.374 | 0.325 | 3.793 | 0.703 |
@@ -254,7 +269,7 @@ Two workers make a batch 1.8 to 2.0 times faster than one, four 3.0 to 3.9
 times and eight 5.1 to 6.9 times. Ten, with `-1`, take 4 to 20 per cent less
 time than eight, except on clustered data at 10⁷ points, where they take 14
 to 22 per cent more. A batch of 10,000 queries on ten workers lasts
-2 to 18 ms, so these rows vary more between runs than the single-thread ones.
+1.4 to 18 ms, so these rows vary more between runs than the single-thread ones.
 With `workers=-1` on both sides, meshsearch is 1.6 to 4.0 times faster than
 `cKDTree` for the nearest and the ten nearest, 2.3 to 4.0 times for the count
 and 2.5 to 12 times for the radius query. On one thread, the count is 1.7 to
@@ -266,12 +281,13 @@ Batched query times at ten million points and six cell sides, with the
 occupancy of the cells: the fraction of empty cells, the mean count in the
 non-empty ones and the 99th percentile of the count over all cells. The radius
 stays 2 *s*. Query points are drawn as for the other tables; the sweep was run
-five times and each time is the median of the five. The sweep at 10⁶ points,
+five times, and each time is the median of the five sweeps' values (see
+[method](#method)). The sweep at 10⁶ points,
 which also covers 0.5 *s*, is in the data files.
 
 ### Uniform
 
-| cell side | cells | empty | mean in non-empty | 99th percentile | construction (s) | memory (MiB) | nearest (µs per query) | k = 10 (µs per query) | radius (µs per query) |
+| cell side | cells | empty | mean in non-empty (objects) | 99th percentile (objects) | construction (s) | memory (MiB) | nearest (µs per query) | k = 10 (µs per query) | radius (µs per query) |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 *s* | 10,077,696 | 37 % | 1.6 | 4 | 0.79 | 819 | 1.24 | 3.27 | 5.90 |
 | 1.5 *s* | 2,985,984 | 3.5 % | 3.5 | 8 | 0.58 | 492 | 1.33 | 2.89 | 3.57 |
@@ -282,7 +298,7 @@ which also covers 0.5 *s*, is in the data files.
 
 ### Clustered
 
-| cell side | cells | empty | mean in non-empty | 99th percentile | construction (s) | memory (MiB) | nearest (µs per query) | k = 10 (µs per query) | radius (µs per query) |
+| cell side | cells | empty | mean in non-empty (objects) | 99th percentile (objects) | construction (s) | memory (MiB) | nearest (µs per query) | k = 10 (µs per query) | radius (µs per query) |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 *s* | 10,077,696 | 80 % | 5.0 | 24 | 0.73 | 779 | 1.56 | 3.32 | 7.89 |
 | 1.5 *s* | 2,985,984 | 59 % | 8.2 | 76 | 0.49 | 446 | 1.79 | 3.73 | 5.74 |
@@ -345,22 +361,20 @@ the process (`benchmarks/memory_cpp.cpp`, three runs each), at 10⁷ points:
 The allocation is the same in every run and for both data sets. The resident
 size grew by the allocation within 3 MiB in every run, at 10⁶ and 10⁷ points
 and at 0.5, 1, 2 and 4 *s*, with one exception: the grid of 4 GiB at 10⁷
-points and 0.5 *s*, measured while the machine was swapping, grew by 1.5 to
-3.8 GiB. Construction allocates nothing temporary: the peak growth equals the
-final growth.
+points and 0.5 *s* grew by 1.5 to 3.8 GiB. Construction allocates nothing
+temporary: the peak growth equals the final growth.
 
-From Python, the tables above report the same growth for the uniform set
-(819 MiB at 10⁷ points and 1 *s*, 361 MiB at 4 *s*). For the clustered set
-they report less than the allocation, by up to 60 MiB, and the clustered rows
-of 10⁶ points vary between runs (see [method](#method)); the cause has not
-been investigated.
+From Python, the growth on uniform data equals the allocation. On clustered
+data it is 38 to 59 MiB (5 to 14 per cent) below the allocation at 10⁷
+points, and up to 25 MiB below it at 10⁶; the allocation in the table above
+is the figure to plan with.
 
 ## Not measured
 
 Additions and removals; boxes elongated along one axis; clustering of other
 strengths or shapes; radii other than 2 *s*; the batched `contains` against
-the trees; workers at cell sides other than 1 *s*; machines other than the
-one above.
+the trees; workers at cell sides other than 1 *s*; GCC and Linux; machines
+other than the one above.
 
 ## Data files
 
@@ -397,14 +411,15 @@ pip install -C cmake.build-type=Release .
 pip install scipy scikit-learn psutil
 python benchmarks/benchmark.py
 python benchmarks/benchmark.py --periodic --sizes 1000000 10000000
-python benchmarks/benchmark.py --large-batch --sizes 1000000 10000000
-python benchmarks/benchmark.py --workers --sizes 1000000 10000000
+python benchmarks/benchmark.py --large-batch --sizes 1000000 10000000 --factors 1 4
+python benchmarks/benchmark.py --workers --sizes 1000000 10000000 --factors 1
 python benchmarks/benchmark.py --call-overhead
 python benchmarks/benchmark_cellsize.py --sweep
 python benchmarks/benchmark_cellsize.py --radius-step
 python benchmarks/benchmark_cellsize.py --memory-cpp ./memory_cpp
 ```
 
-Each prints its rows as JSON. The first three took 17 minutes together on the
-machine above, most of it in `BallTree`'s per-call radius queries at 10⁷
-points.
+Each prints its rows as JSON. Most of the time of the first goes into
+`BallTree`'s per-call radius queries at 10⁷ points. The sweep also builds the
+grid of 0.5 *s* at 10⁷ points, which needs about 4 GiB of memory and is not
+in the tables.
