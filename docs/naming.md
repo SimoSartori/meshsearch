@@ -25,13 +25,15 @@ coordinate arrays of a batch of query points; `index` is one object index and
 | `isAlive(index)`, `isAlive(indices)` | `is_alive(index)`, `is_alive(indices, *, out=None)` | whether an index names an object in the grid |
 | `contains(X, Y, Z)`, `contains(QX, QY, QZ)` | `contains(x, y, z)`, `contains(qx, qy, qz, *, out=None)` | whether a point lies in the box |
 | `nearestObject(X, Y, Z)`, `nearestObject(index)` | `nearest_object(x, y, z)`, `nearest_object(index)` | the nearest object |
-| `nearestObject(QX, QY, QZ)`, `nearestObject(indices)` | `nearest_object(qx, qy, qz, *, out=None)`, `nearest_object(indices, *, out=None)` | its batches |
+| `nearestObject(QX, QY, QZ)`, `nearestObject(indices)` | `nearest_object(qx, qy, qz, *, out=None, workers=1)`, `nearest_object(indices, *, out=None, workers=1)` | its batches |
 | `nearestObjects(N, X, Y, Z)`, `nearestObjects(N, index)` | `nearest_objects(n, x, y, z)`, `nearest_objects(n, index)` | the *N* nearest |
-| `nearestObjects(N, QX, QY, QZ)`, `nearestObjects(N, indices)` | `nearest_objects(n, qx, qy, qz, *, out=None)`, `nearest_objects(n, indices, *, out=None)` | its batches: `n*N` flat in C++, `(n_query, n)` in Python |
+| `nearestObjects(N, QX, QY, QZ)`, `nearestObjects(N, indices)` | `nearest_objects(n, qx, qy, qz, *, out=None, workers=1)`, `nearest_objects(n, indices, *, out=None, workers=1)` | its batches: `n*N` flat in C++, `(n_query, n)` in Python |
 | `closeObjects(X, Y, Z, Rmax, Rmin)`, `closeObjects(index, Rmax, Rmin)` | `close_objects(x, y, z, rmax, rmin=0)`, `close_objects(index, rmax, rmin=0)` | every object in a ball or shell |
-| `closeObjects(QX, QY, QZ, Rmax, Rmin)`, `closeObjects(indices, Rmax, Rmin)` | `close_objects(qx, qy, qz, rmax, rmin=0)`, `close_objects(indices, rmax, rmin=0)` | its batches, returning a `Batch` |
+| `closeObjects(QX, QY, QZ, Rmax, Rmin)`, `closeObjects(indices, Rmax, Rmin)` | `close_objects(qx, qy, qz, rmax, rmin=0, *, workers=1)`, `close_objects(indices, rmax, rmin=0, *, workers=1)` | its batches, returning a `Batch` |
 | `countObjects(X, Y, Z, Rmax, Rmin)`, `countObjects(index, Rmax, Rmin)` | `count_objects(x, y, z, rmax, rmin=0)`, `count_objects(index, rmax, rmin=0)` | how many `closeObjects` would return |
-| `countObjects(QX, QY, QZ, Rmax, Rmin)`, `countObjects(indices, Rmax, Rmin)` | `count_objects(qx, qy, qz, rmax, rmin=0, *, out=None)`, `count_objects(indices, rmax, rmin=0, *, out=None)` | its batches |
+| `countObjects(QX, QY, QZ, Rmax, Rmin)`, `countObjects(indices, Rmax, Rmin)` | `count_objects(qx, qy, qz, rmax, rmin=0, *, out=None, workers=1)`, `count_objects(indices, rmax, rmin=0, *, out=None, workers=1)` | its batches |
+| `meshsearch::Workers(n)`, the last argument of a batch | `workers=n`, keyword-only | the threads a batch may use; −1 for every core |
+| `Workers::get_count()` | — | the number given |
 | `MeshGrid::Batch` | `meshsearch.Batch` | `indices` and `offsets`; a named tuple in Python |
 | `get_cell(X, Y, Z)` | `get_cell(x, y, z)` | linear index of a point's cell |
 | `get_cellCoords(X, Y, Z)` | `get_cell_coords(x, y, z)` | coordinates of a point's cell |

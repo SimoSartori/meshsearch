@@ -1,4 +1,4 @@
-"""A uniform cubic mesh over a set of points, for neighbour queries.
+"""Exact neighbour searches in three-dimensional point sets.
 
 MeshGrid holds the points and answers the queries; Batch is what a
 batched close_objects returns; Error and IndexError are the errors the

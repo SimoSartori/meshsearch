@@ -3,14 +3,15 @@ Python reference
 
 Generated from the docstrings of the installed module, which are the ones
 ``help(meshsearch)`` prints. Every member runs the same code the
-`C++ reference <cpp.html>`__ documents, and the `guide <guide.html>`__
+:doc:`C++ reference <cpp>` documents, and the :doc:`guide <guide>`
 explains how they work together.
 
 The signatures below are also what a type checker reads: the package is
 typed, and the stub it installs is generated from them. Where a member takes a
 point, ``x``, ``y`` and ``z`` are real numbers; for a batch they are
 one-dimensional sequences or arrays of real numbers. A float64 or integer
-numpy array is used as it is, anything else is converted by numpy first.
+numpy array is used as it is, anything else is converted by numpy first (in
+queries; the constructor reads float64 in place and converts other dtypes).
 Where a member takes objects, ``index`` is an integer and ``indices`` a
 one-dimensional sequence or array of integers of any dtype, never cast. An
 argument that has a length selects the batched form, and the types keep the
@@ -107,9 +108,9 @@ The command line
 
 ``python -m meshsearch --cmake-dir`` prints the directory that holds the
 package's ``meshsearchConfig.cmake``, to pass to CMake as
-``-Dmeshsearch_DIR``. The `guide <guide.html#using-meshsearch-from-another-package>`__
-explains how a C++ project, or a Python package with a compiled module of its
-own, uses it.
+``-Dmeshsearch_DIR``. The section on using meshsearch from another package
+in the :doc:`guide <guide>` explains how a C++ project, or a Python package
+with a compiled module of its own, uses it.
 
 Errors
 ------

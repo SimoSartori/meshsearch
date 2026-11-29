@@ -1,17 +1,17 @@
 # meshsearch
 
 meshsearch is a C++17 library, with Python bindings, for exact neighbour
-searches in three-dimensional point sets. It is faster than the tree
-structures usually employed for the task: on ten million points it builds its
-index two to three and a half times faster than scipy's `cKDTree`, matches or
-outperforms it on batched queries with a suitable cell side, and runs fixed-radius searches on clustered
-data several times faster.
+searches in three-dimensional point sets. On ten million points, on the
+machine of the [performance page](benchmark.md), it builds its index seven to
+eight and a half times faster than scipy's `cKDTree` at a cell side of one
+mean separation, finds the nearest object 1.6 to 2.0 times faster, and
+answers radius queries on clustered data 5.8 times faster.
 
 It achieves this with a cell list, a uniform mesh of cubic cells over the
 domain, so that each query examines only the cells that can hold a result.
-Results are reproducible: the same input gives the same results, in the same
-order, on Linux and macOS, on x86-64 and ARM. Any axis of the domain may be
-periodic.
+Results are [reproducible](guide.md#reproducibility): the same input gives
+the same results, in the same order, on Linux and macOS, on x86-64 and ARM.
+Any axis of the domain may be periodic.
 
 ```{include} ../README.md
 :parser: myst_parser.sphinx_

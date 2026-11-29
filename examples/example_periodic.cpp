@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <random>
@@ -15,11 +16,11 @@
 
 int main ()
 {
-  const size_t n = 5000;
+  const std::size_t n = 5000;
   std::vector<double> X, Y, Z;
   std::mt19937 gen(42);
   std::uniform_real_distribution<double> unit(0., 1.);
-  for (size_t i=0; i<n; ++i) {
+  for (std::size_t i=0; i<n; ++i) {
     X.push_back(unit(gen));
     Y.push_back(unit(gen));
     Z.push_back(unit(gen));
@@ -45,24 +46,43 @@ int main ()
 
   // The cell side used is the largest that fits a whole number of times into
   // the shortest period without exceeding the one asked for, so read it back.
-  printf("cellsize asked %.6f, used %.6f, %ux%ux%u cells\n",
+  std::printf("cellsize asked %.6f, used %.6f, %ux%ux%u cells\n",
          cellsize, grid.get_cellsize(),
          grid.get_nCells()[0], grid.get_nCells()[1], grid.get_nCells()[2]);
 
   // The nearest object to `left` is `right`, through the x boundary.
   const unsigned int nearest = grid.nearestObject(left);
-  printf("nearest to object %u: object %u (expected %u)\n", left, nearest, right);
+  std::printf("nearest to object %u: object %u (expected %u)\n", left, nearest, right);
 
   // Radii are not limited by the box: +inf returns every object once, each
   // at its nearest image.
   const double inf = std::numeric_limits<double>::infinity();
   const std::vector<unsigned int> all = grid.closeObjects(0.5, 0.5, 0.5, inf);
-  printf("objects within +inf of the centre: %zu of %u\n", all.size(), grid.get_nObjects());
+  std::printf("objects within +inf of the centre: %zu of %u\n", all.size(), grid.get_nObjects());
 
   // A ball around a point at the corner takes in objects from all eight
   // corners of the box.
   const std::vector<unsigned int> corner = grid.closeObjects(0., 0., 0., 0.1);
-  printf("objects within 0.1 of the corner (0, 0, 0): %zu\n", corner.size());
+  std::printf("objects within 0.1 of the corner (0, 0, 0): %zu\n", corner.size());
 
-  return nearest == right && all.size() == grid.get_nObjects() ? 0 : 1;
+  // Positions from a simulation can drift just outside the box, and nothing
+  // is wrapped: a query point, like an object, must lie within the limits.
+  // Reduce each coordinate modulo the period first; one that lands on hi is
+  // accepted.
+  const double lo = 0., hi = 1.;
+  const std::vector<double> drifted = {-0.01, 0.5, 1.01};
+  std::vector<double> wrapped;
+  for (const double x : drifted) {
+    const double w = std::fmod(x-lo, hi-lo);
+    wrapped.push_back(w < 0. ? lo+w+(hi-lo) : lo+w);
+  }
+  const std::vector<double> middle(3, 0.5);
+  const std::vector<std::uint8_t> outside = grid.contains(drifted, middle, middle);
+  const std::vector<std::uint8_t> inside = grid.contains(wrapped, middle, middle);
+  std::printf("x %.2f %.2f %.2f lies in the box: %d %d %d; wrapped to %.2f %.2f %.2f: %d %d %d\n",
+              drifted[0], drifted[1], drifted[2], outside[0], outside[1], outside[2],
+              wrapped[0], wrapped[1], wrapped[2], inside[0], inside[1], inside[2]);
+
+  const bool wraps = !outside[0] && outside[1] && !outside[2] && inside[0] && inside[1] && inside[2];
+  return nearest == right && all.size() == grid.get_nObjects() && wraps ? 0 : 1;
 }

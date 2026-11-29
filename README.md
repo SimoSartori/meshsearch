@@ -2,12 +2,15 @@
 Author: Simone Sartori (simone.sartori@inaf.it, simosart23@gmail.com)
 
 meshsearch is a C++17 library, with Python bindings, for exact neighbour
-searches in three-dimensional point sets. It divides a box around the points
-into a uniform mesh of cubic *cells* and answers each *query* by examining
-only the cells that can hold a result: the nearest object, the *N* nearest,
-every object within a radius or in a spherical shell, and their number. Each
-query can be asked about one point or about a batch of points in one call,
-and any axis of the box may be periodic.
+searches in three-dimensional point sets. On ten million points it builds its
+index seven to eight and a half times faster than scipy's `cKDTree`, and at a
+cell side of one mean separation it answers every query measured faster too
+([performance](https://simosartori.github.io/meshsearch/benchmark.html)).
+It divides a box around the points into a uniform mesh of cubic *cells* and
+answers each *query* by examining only the cells that can hold a result: the
+nearest object, the *N* nearest, every object within a radius or in a
+spherical shell, and their number. Each query can be asked about one point or
+about a batch of points in one call, and any axis of the box may be periodic.
 
 The library depends only on the C++ standard library, and the Python module
 is built on the same code. Documentation for both:
@@ -25,7 +28,10 @@ pip install meshsearch
 Wheels are published for Linux (x86_64 and aarch64) and macOS (arm64 and
 x86_64); elsewhere pip builds the module from source, which needs CMake 3.16
 or later and a C++17 compiler. The wheels include free-threaded CPython 3.14t, where the module runs
-without re-enabling the GIL.
+without re-enabling the GIL
+([threads](https://simosartori.github.io/meshsearch/guide.html#threads)).
+Built and tested on Linux (GCC, Clang) and macOS (Apple clang); other
+platforms are untested.
 
 **C++**, with CMake 3.16 or later. Build and install the library:
 
@@ -35,7 +41,10 @@ cmake --build build
 cmake --install build --prefix /path/to/prefix
 ```
 
-then find it from your own project, configured with
+The install puts the static library `libmeshsearch.a` in `lib/` (or the
+platform's library directory), the headers `meshsearch/MeshGrid.h` and
+`meshsearch/Version.h` in `include/`, and the CMake package in
+`lib/cmake/meshsearch/`. Find it from your own project, configured with
 `-DCMAKE_PREFIX_PATH=/path/to/prefix` if the prefix is not a standard one:
 
 ```cmake
@@ -55,7 +64,9 @@ target_link_libraries(your_target PRIVATE meshsearch::meshsearch)
 ```
 
 The option `MESHSEARCH_INSTALL` (on by default) determines whether meshsearch adds
-its install rules to the build that includes it.
+its install rules to the build that includes it. Its tests and examples
+(`MESHSEARCH_BUILD_TESTS`, `MESHSEARCH_BUILD_EXAMPLES`) are built only when
+meshsearch is the top-level project.
 
 Or use the meshsearch that pip installed: its wheel carries the headers, the
 sources and a CMake package that builds `meshsearch::meshsearch` in your tree.
@@ -64,6 +75,11 @@ scikit-build-core package that lists meshsearch among its build requirements
 finds it with no setting. The
 [guide](https://simosartori.github.io/meshsearch/guide.html#using-meshsearch-from-another-package)
 explains both.
+
+Built as part of your project, by `FetchContent` or by the CMake package of a
+pip install, meshsearch takes your build type: configure with
+`-DCMAKE_BUILD_TYPE=Release`, or another optimised configuration, or it
+compiles unoptimised.
 <!-- docs:install-end -->
 
 <!-- docs:example-start -->
@@ -139,9 +155,8 @@ int main ()
 
 ## Tests
 
-`ctest --test-dir build` runs the C++ tests and examples; `pytest tests` runs
-the Python ones against an installed module. The tests compare every query
-with a brute-force search on random points, dense and sparse.
+`cd build && ctest` runs the C++ tests and examples of a top-level build;
+`pytest tests` runs the Python ones against an installed module.
 
 ## Licence
 

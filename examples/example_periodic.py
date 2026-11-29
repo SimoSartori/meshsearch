@@ -48,4 +48,16 @@ print(f"objects within +inf of the centre: {everything.size} of {len(grid)}")
 corner = grid.close_objects(0.0, 0.0, 0.0, 0.1)
 print(f"objects within 0.1 of the corner (0, 0, 0): {corner.size}")
 
+# Positions from a simulation can drift just outside the box, and nothing is
+# wrapped: a query point, like an object, must lie within the limits. Reduce
+# each coordinate modulo the period first; one that lands on hi is accepted.
+lo, hi = 0.0, 1.0
+drifted = np.array([-0.01, 0.5, 1.01])
+wrapped = lo + np.mod(drifted - lo, hi - lo)
+middle = np.full(3, 0.5)
+outside = grid.contains(drifted, middle, middle)
+inside = grid.contains(wrapped, middle, middle)
+print(f"x {drifted} lies in the box: {outside}; wrapped to {wrapped}: {inside}")
+
 assert nearest == right and everything.size == len(grid)
+assert outside.tolist() == [False, True, False] and inside.all()

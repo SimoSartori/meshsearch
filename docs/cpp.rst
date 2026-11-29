@@ -5,7 +5,7 @@ C++ reference
 interface and states the guarantees it makes, and this page is generated from
 it. Include it as ``#include "meshsearch/MeshGrid.h"`` and link the CMake target
 ``meshsearch::meshsearch``, which also provides the include path and requires
-C++17. The `guide <guide.html>`__ explains how the members work together.
+C++17. The :doc:`guide <guide>` explains how the members work together.
 
 The grid
 --------
