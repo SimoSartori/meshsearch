@@ -300,8 +300,8 @@ batch of balls or shells. The container is cleared, then filled, and keeps
 its capacity, so with single queries and small batches a container declared
 outside a loop stops allocating once it has reached the largest result. A
 large batch may still allocate working space of its own on every call. In
-the index batches of `nearestObject` and
-`nearestObjects` the container may be the index vector itself. If the call
+every index batch the container may be the index vector itself (for
+`closeObjects`, `Batch::indices`); it then does not keep its capacity. If the call
 throws, the content of the container is unspecified.
 
 ```{literalinclude} ../examples/example_batch.cpp

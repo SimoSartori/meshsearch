@@ -61,7 +61,8 @@ namespace meshsearch {
   };
 
   /**
-   *  @brief Uniform cubic mesh over a set of points, for neighbour queries.
+   *  @brief Exact neighbour searches in a three-dimensional point set, over a
+   *    uniform cubic mesh.
    *
    *  Objects are identified by the index of their coordinates as passed to the
    *  constructor. Indices are stable: removeObject leaves an index permanently
@@ -301,9 +302,10 @@ namespace meshsearch {
     /// As above, into @p out, the last argument, which is cleared first and
     /// keeps its capacity; its content is unspecified if the call throws, and
     /// no other thread may use it during the call. This holds for every
-    /// member taking @p out. When a batch of indices is given the
-    /// container it is answered into, the answer is the one a separate
-    /// container would receive; every index batch honours this.
+    /// member taking @p out, except an index batch answered into its own
+    /// index container: the answer is then the one a separate container would
+    /// receive, and the container does not keep its capacity. Every index
+    /// batch that returns indices honours this.
     void nearestObject (const std::vector<double>& X,
                         const std::vector<double>& Y,
                         const std::vector<double>& Z,
@@ -318,7 +320,8 @@ namespace meshsearch {
     std::vector<unsigned int> nearestObject (const std::vector<unsigned int>& indices,
                                              Workers workers = Workers()) const;
 
-    /// As above, into @p out, which may be @p indices itself.
+    /// As above, into @p out, which may be @p indices itself; it then does not
+    /// keep its capacity.
     void nearestObject (const std::vector<unsigned int>& indices,
                         std::vector<unsigned int>& out,
                         Workers workers = Workers()) const;
@@ -368,7 +371,8 @@ namespace meshsearch {
      *  @return n*N indices, query i's N at [i*N, (i+1)*N), each in the order
      *    of the single query
      *  @throw Error if the vectors differ in length, if a point is outside
-     *    the box, or if N exceeds get_nObjects(), even for no point
+     *    the box, if N exceeds get_nObjects(), even for no point, or if the
+     *    batch result is too large
      */
     std::vector<unsigned int> nearestObjects (unsigned int N,
                                               const std::vector<double>& X,
@@ -388,13 +392,15 @@ namespace meshsearch {
      *  @brief nearestObjects for each object of @p indices.
      *  @return n*N indices, query i's N at [i*N, (i+1)*N)
      *  @throw IndexError if an index is out of range or removed
-     *  @throw Error if N is not below get_nObjects(), even for no index
+     *  @throw Error if N is not below get_nObjects(), even for no index, or if
+     *    the batch result is too large
      */
     std::vector<unsigned int> nearestObjects (unsigned int N,
                                               const std::vector<unsigned int>& indices,
                                               Workers workers = Workers()) const;
 
-    /// As above, into @p out, which may be @p indices itself.
+    /// As above, into @p out, which may be @p indices itself; it then does not
+    /// keep its capacity.
     void nearestObjects (unsigned int N, const std::vector<unsigned int>& indices,
                          std::vector<unsigned int>& out,
                          Workers workers = Workers()) const;
@@ -444,16 +450,20 @@ namespace meshsearch {
                                             double Rmax, double Rmin = 0.) const;
 
     /// The point overload of closeObjects, into @p out, which is cleared
-    /// first; with Rmin, then with Rmin = 0.
+    /// first.
     void closeObjects (double X, double Y, double Z, double Rmax, double Rmin,
                        std::vector<unsigned int>& out) const;
+
+    /// As above, with Rmin = 0.
     void closeObjects (double X, double Y, double Z, double Rmax,
                        std::vector<unsigned int>& out) const;
 
     /// The index overload of closeObjects, into @p out, which is cleared
-    /// first; with Rmin, then with Rmin = 0.
+    /// first.
     void closeObjects (unsigned int index, double Rmax, double Rmin,
                        std::vector<unsigned int>& out) const;
+
+    /// As above, with Rmin = 0.
     void closeObjects (unsigned int index, double Rmax,
                        std::vector<unsigned int>& out) const;
 
@@ -472,12 +482,14 @@ namespace meshsearch {
                         Workers workers = Workers()) const;
 
     /// The point batch of closeObjects, into @p out, whose indices and
-    /// offsets are both replaced; with Rmin, then with Rmin = 0.
+    /// offsets are both replaced.
     void closeObjects (const std::vector<double>& X,
                        const std::vector<double>& Y,
                        const std::vector<double>& Z,
                        double Rmax, double Rmin, Batch& out,
                        Workers workers = Workers()) const;
+
+    /// As above, with Rmin = 0.
     void closeObjects (const std::vector<double>& X,
                        const std::vector<double>& Y,
                        const std::vector<double>& Z,
@@ -495,11 +507,13 @@ namespace meshsearch {
                         Workers workers = Workers()) const;
 
     /// The index batch of closeObjects, into @p out, whose indices and
-    /// offsets are both replaced; @p indices may be out.indices itself. With
-    /// Rmin, then with Rmin = 0.
+    /// offsets are both replaced. @p indices may be out.indices itself; the
+    /// container then does not keep its capacity.
     void closeObjects (const std::vector<unsigned int>& indices,
                        double Rmax, double Rmin, Batch& out,
                        Workers workers = Workers()) const;
+
+    /// As above, with Rmin = 0.
     void closeObjects (const std::vector<unsigned int>& indices,
                        double Rmax, Batch& out,
                        Workers workers = Workers()) const;
@@ -528,14 +542,15 @@ namespace meshsearch {
                                              double Rmax, double Rmin = 0.,
                                              Workers workers = Workers()) const;
 
-    /// The point batch of countObjects, into @p out; with Rmin, then with
-    /// Rmin = 0.
+    /// The point batch of countObjects, into @p out.
     void countObjects (const std::vector<double>& X,
                        const std::vector<double>& Y,
                        const std::vector<double>& Z,
                        double Rmax, double Rmin,
                        std::vector<std::uint64_t>& out,
                        Workers workers = Workers()) const;
+
+    /// As above, with Rmin = 0.
     void countObjects (const std::vector<double>& X,
                        const std::vector<double>& Y,
                        const std::vector<double>& Z,
@@ -548,12 +563,13 @@ namespace meshsearch {
                                              double Rmax, double Rmin = 0.,
                                              Workers workers = Workers()) const;
 
-    /// The index batch of countObjects, into @p out; with Rmin, then with
-    /// Rmin = 0.
+    /// The index batch of countObjects, into @p out.
     void countObjects (const std::vector<unsigned int>& indices,
                        double Rmax, double Rmin,
                        std::vector<std::uint64_t>& out,
                        Workers workers = Workers()) const;
+
+    /// As above, with Rmin = 0.
     void countObjects (const std::vector<unsigned int>& indices,
                        double Rmax, std::vector<std::uint64_t>& out,
                        Workers workers = Workers()) const;
@@ -569,7 +585,7 @@ namespace meshsearch {
      *  cell, so an object is always among the objects in the cell of its own
      *  coordinates.
      */
-    size_t get_cell (double X, double Y, double Z) const;
+    std::size_t get_cell (double X, double Y, double Z) const;
 
     /**
      *  @brief Cell coordinates {ix, iy, iz} of the cell containing a point.
@@ -601,7 +617,7 @@ namespace meshsearch {
      *
      *  The box is not refitted. Indices of removed objects are not reused, and
      *  the memory of a grid that has grown is not reclaimed. To add many
-     *  objects, build a new grid: it is faster and uses less memory.
+     *  objects, build a new grid: additions do not compact the storage.
      */
     unsigned int addObject (double X, double Y, double Z);
 
