@@ -5,10 +5,12 @@
 #define MESHSEARCH_ALWAYS_INLINE [[gnu::always_inline]]
 #define MESHSEARCH_NOINLINE [[gnu::noinline]]
 #define MESHSEARCH_TALLY true
+#define MESHSEARCH_CLOSE_DENSE 8
 #else
 #define MESHSEARCH_ALWAYS_INLINE
 #define MESHSEARCH_NOINLINE
 #define MESHSEARCH_TALLY false
+#define MESHSEARCH_CLOSE_DENSE 1
 #endif
 
 #include "meshsearch/MeshGrid.h"
@@ -37,6 +39,8 @@ namespace {
   const double far_reach = 3.46413;
 
   const size_t scan_chunk = 64;
+
+  const size_t close_dense = MESHSEARCH_CLOSE_DENSE;
 
   const size_t no_slot = std::numeric_limits<size_t>::max();
 
@@ -440,10 +444,18 @@ namespace {
     using collect = void;
   };
 
-  template <bool Exclude>
+  template <class Visit, class = void>
+  struct DenseFrom : std::integral_constant<size_t, 0> {};
+
+  template <class Visit>
+  struct DenseFrom<Visit, std::void_t<decltype(Visit::dense_from)>> : std::integral_constant<size_t, Visit::dense_from> {};
+
+  template <bool Exclude, size_t Dense = 0>
   class CloseVisit {
   public:
     using collect = void;
+
+    static constexpr size_t dense_from = Dense;
 
     CloseVisit (std::vector<unsigned int>& found, const unsigned int* pub, const size_t self,
                 const double Rmax_sq, const double Rmin_sq)
@@ -535,6 +547,7 @@ void meshsearch::MeshGrid::walkPeriodic (const std::array<unsigned int, 3>& targ
   constexpr bool rules = WholeRules<std::decay_t<Visit>>::value;
   constexpr bool tally = Tally<std::decay_t<Visit>>::value;
   constexpr bool collect = Collect<std::decay_t<Visit>>::value;
+  constexpr size_t dense = DenseFrom<std::decay_t<Visit>>::value;
 
   const CellFaces faces = periodicFaces(m_lims, m_nCells, m_cellsize, m_periodic, m_omega);
 
@@ -634,6 +647,15 @@ void meshsearch::MeshGrid::walkPeriodic (const std::array<unsigned int, 3>& targ
                            : cellBeyond(faces, unwrapped[0], unwrapped[1], unwrapped[2], X, Y, Z, threshold())) continue;
             }
             else if (cellBeyond(faces, unwrapped[0], unwrapped[1], unwrapped[2], X, Y, Z, threshold())) continue;
+          }
+          if constexpr (dense > 0) {
+            if (block.count < dense) {
+              auto visitSlot = [&] (const size_t k, const double dist_sq) { visit(first, k, dist_sq); };
+              if (end) scanImages(x, y, z, block.count, X, Y, Z, period, half, visitSlot);
+              else if (wrapped) scanShifted(x, y, z, block.count, X, Y, Z, shift[0], shift[1], shift[2], visitSlot);
+              else scanBlock(x, y, z, block.count, X, Y, Z, visitSlot);
+              continue;
+            }
           }
           unsigned int* dst = visit.room(block.count);
           const unsigned int* ids = visit.ids(first);

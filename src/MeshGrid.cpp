@@ -728,9 +728,7 @@ void meshsearch::MeshGrid::closeObjectsPeriodic (std::vector<unsigned int>& out,
   found.clear();
 
   walkPeriodic(target, X, Y, Z, Rmin, [&] { return Rmax_sq; },
-               [&] (const size_t first, const size_t k, const double dist_sq) {
-                 if (first+k != self && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(m_toPublic[first+k]);
-               });
+               CloseVisit<true, close_dense>(found, m_toPublic.data(), self, Rmax_sq, Rmin_sq));
 
   out.swap(found);
 }
@@ -1088,10 +1086,23 @@ void meshsearch::MeshGrid::closeObjects (const double X, const double Y, const d
         if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, Rmax_sq)) continue;
         const size_t first = block.start;
         const unsigned int* pub = m_toPublic.data()+first;
+        if (block.count < close_dense) {
+          scanBlock(m_X.data()+first, m_Y.data()+first, m_Z.data()+first, block.count, X, Y, Z,
+                    [&] (const size_t k, const double dist_sq) {
+                      if (dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(pub[k]);
+                    });
+          continue;
+        }
+        const size_t base = found.size();
+        found.resize(base+block.count);
+        unsigned int* dst = found.data()+base;
+        size_t kept = 0;
         scanBlock(m_X.data()+first, m_Y.data()+first, m_Z.data()+first, block.count, X, Y, Z,
                   [&] (const size_t k, const double dist_sq) {
-                    if (dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(pub[k]);
+                    dst[kept] = pub[k];
+                    kept += (dist_sq <= Rmax_sq) & (dist_sq >= Rmin_sq);
                   });
+        found.resize(base+kept);
       }
     }
   }
@@ -1162,10 +1173,23 @@ void meshsearch::MeshGrid::closeObjects (const unsigned int index, const double 
         if (block.count == 0 || cellBeyond(faces, currX, currY, currZ, X, Y, Z, Rmax_sq)) continue;
         const size_t first = block.start;
         const unsigned int* pub = m_toPublic.data()+first;
+        if (block.count < close_dense) {
+          scanBlock(m_X.data()+first, m_Y.data()+first, m_Z.data()+first, block.count, X, Y, Z,
+                    [&] (const size_t k, const double dist_sq) {
+                      if (first+k != self && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(pub[k]);
+                    });
+          continue;
+        }
+        const size_t base = found.size();
+        found.resize(base+block.count);
+        unsigned int* dst = found.data()+base;
+        size_t kept = 0;
         scanBlock(m_X.data()+first, m_Y.data()+first, m_Z.data()+first, block.count, X, Y, Z,
                   [&] (const size_t k, const double dist_sq) {
-                    if (first+k != self && dist_sq <= Rmax_sq && dist_sq >= Rmin_sq) found.push_back(pub[k]);
+                    dst[kept] = pub[k];
+                    kept += (first+k != self) & (dist_sq <= Rmax_sq) & (dist_sq >= Rmin_sq);
                   });
+        found.resize(base+kept);
       }
     }
   }
