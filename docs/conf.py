@@ -49,17 +49,21 @@ intersphinx_mapping = {
 myst_enable_extensions = ["colon_fence", "attrs_block"]
 myst_heading_anchors = 3
 
-# With -n every unresolved reference is a warning. These three names are the
-# ones Sphinx cannot resolve and that are not errors in the documentation:
-# Breathe writes the standard library's size_t and the namespace of the
-# signatures as cpp identifiers with no target of their own, and nanobind
-# spells the numpy array type in its signatures with a shape and a dtype, which
-# is no importable name.
+# With -n every unresolved reference is a warning. These names are the ones
+# Sphinx cannot resolve and that are not errors in the documentation: Breathe
+# writes the standard library's size_t and the namespace of the signatures as
+# cpp identifiers with no target of their own, and the Python signatures name
+# numpy types that numpy documents, but not as classes, which is how Sphinx
+# looks up every name of a signature: NDArray is listed there as data, and
+# the sized scalar types and bool_ as attributes.
 nitpicky = True
 nitpick_ignore = [
     ("cpp:identifier", "size_t"),
     ("cpp:identifier", "meshsearch"),
-    ("py:class", "numpy.ndarray[dtype=uint32, shape=(*)]"),
+    ("py:class", "numpy.typing.NDArray"),
+    ("py:class", "numpy.bool_"),
+    ("py:class", "numpy.uint32"),
+    ("py:class", "numpy.int64"),
 ]
 
 templates_path = ["_templates"]

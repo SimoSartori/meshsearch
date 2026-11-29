@@ -8,10 +8,11 @@ prints the directory that holds meshsearchConfig.cmake, to pass to CMake as
 
 import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m meshsearch",
         description="Locations a C++ build needs to use the installed meshsearch.")

@@ -213,6 +213,34 @@ if (MESHSEARCH_BUILD_PYTHON)
 
   install(TARGETS meshsearch_python LIBRARY DESTINATION meshsearch)
 
+  # The type stub of the module, meshsearch/_core.pyi, is written by
+  # nanobind's stub generator from the module just built, so that it cannot
+  # differ from the signatures the module carries (python/make_stub.py). The
+  # generator imports the module, which takes an interpreter of the
+  # architecture the module was built for. A macOS build for the other
+  # architecture, the x86_64 wheels built on an arm64 machine, therefore runs
+  # the interpreter through arch(1); a build that cannot load its own module
+  # fails here and ships no wheel without a stub.
+  set(MESHSEARCH_STUB ${CMAKE_CURRENT_BINARY_DIR}/_core.pyi)
+  set(MESHSEARCH_STUB_PYTHON "${Python_EXECUTABLE}")
+  if (APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_HOST_SYSTEM_PROCESSOR IN_LIST CMAKE_OSX_ARCHITECTURES)
+    list(GET CMAKE_OSX_ARCHITECTURES 0 MESHSEARCH_STUB_ARCH)
+    set(MESHSEARCH_STUB_PYTHON arch -${MESHSEARCH_STUB_ARCH} "${Python_EXECUTABLE}")
+  endif()
+
+  add_custom_command(
+    OUTPUT ${MESHSEARCH_STUB}
+    COMMAND ${MESHSEARCH_STUB_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/python/make_stub.py
+            $<TARGET_FILE_DIR:meshsearch_python> ${MESHSEARCH_STUB}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/stub_patterns.txt
+    DEPENDS meshsearch_python
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/make_stub.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/stub_patterns.txt
+    VERBATIM)
+  add_custom_target(meshsearch_stub ALL DEPENDS ${MESHSEARCH_STUB})
+
+  install(FILES ${MESHSEARCH_STUB} DESTINATION meshsearch)
+
   # The wheel also carries the library as source, for C++ builds that use the
   # pip-installed meshsearch: the public headers, the sources with their
   # private headers, and a CMake package that builds them in the consumer's

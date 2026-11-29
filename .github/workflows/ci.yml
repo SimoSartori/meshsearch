@@ -111,6 +111,7 @@ jobs:
           "$GITHUB_WORKSPACE/tests/test_meshgrid.py"
           "$GITHUB_WORKSPACE/tests/test_readme.py"
           "$GITHUB_WORKSPACE/tests/test_determinism.py"
+          "$GITHUB_WORKSPACE/tests/test_stubs.py"
           -p no:cacheprovider -rs
 
       - name: The GIL stays off after import
@@ -139,6 +140,42 @@ jobs:
               | grep -E '\.(a|lib|o|dylib|dll|so|pyd)$|\.so\.' | grep -v 'meshsearch/_core\.'; then
             exit 1
           fi
+
+  typing:
+    name: type stub on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+
+    # The wheel carries the stub of its module, generated while it is built,
+    # and a py.typed marker. Against the installed wheel: mypy's stubtest
+    # compares the stub with the module; mypy --strict must accept
+    # tests/typing/usage.py, which calls every public name in every form, and
+    # must report every mistake of tests/typing/mistakes.py. mypy is installed
+    # here and nowhere else, at the version the expected error codes of
+    # mistakes.py were recorded with. That the arrays returned have the
+    # element types the stub declares is tests/test_stubs.py, in the python
+    # job.
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build the wheel
+        run: python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/wheelhouse"
+
+      - name: Install the wheel and mypy
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl mypy==2.4.1
+
+      - name: stubtest, and mypy on the usage and control files
+        run: >-
+          "$RUNNER_TEMP/venv/bin/python" tests/typing/check.py
 
   consumers:
     name: consumers of the wheel on ${{ matrix.os }}

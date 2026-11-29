@@ -32,6 +32,14 @@ using namespace nb::literals;
 // platform where unsigned int is 32 bits.
 static_assert(sizeof(unsigned int) == 4, "object indices are exposed as uint32");
 
+// The signatures name the types of the arguments, in the docstrings and in the
+// stub generated from them. They describe what the code below accepts and
+// returns and decide nothing: every argument is still read by the function
+// that takes it. The names starting with an underscore (_Real, _RealArray and
+// so on) are aliases that exist in the stub alone; python/stub_patterns.txt
+// defines them and says why each is what it is, and the docstring of the
+// package explains them to a reader of help().
+
 namespace {
 
   using IndexArray = nb::ndarray<nb::numpy, unsigned int, nb::ndim<1>>;
@@ -772,6 +780,7 @@ NB_MODULE(_core, m)
          },
          "x"_a, "y"_a, "z"_a, "cellsize"_a, nb::kw_only(),
          "limits"_a = nb::none(), "periodic"_a = false,
+         nb::sig("def __init__(self, x: _Column, y: _Column, z: _Column, cellsize: _Real, *, limits: _Limits | None = None, periodic: _Periodic = False) -> None"),
          "Build the grid over the points x, y, z, one-dimensional arrays of\n"
          "equal length; object i is the point (x[i], y[i], z[i]). The grid\n"
          "copies the coordinates and keeps no reference to the arrays. A\n"
@@ -826,6 +835,7 @@ NB_MODULE(_core, m)
          },
          "pos"_a, "cellsize"_a, nb::kw_only(),
          "limits"_a = nb::none(), "periodic"_a = false,
+         nb::sig("def __init__(self, pos: _Rows, cellsize: _Real, *, limits: _Limits | None = None, periodic: _Periodic = False) -> None"),
          "Build the grid over the points pos, an array of shape (N, 3): object\n"
          "i is the point pos[i] = (x, y, z). The grid copies the coordinates\n"
          "and keeps no reference to the array, and is the grid\n"
@@ -848,6 +858,7 @@ NB_MODULE(_core, m)
            return self.isAlive(scalarIndex(index, true));
          },
          "index"_a,
+         nb::sig("def is_alive(self, index: _Int) -> bool"),
          "True if index names an object still in the grid. A negative index,\n"
          "or one out of range or removed, is False: the one member taking an\n"
          "index that does not raise IndexError.\n\n"
@@ -869,6 +880,7 @@ NB_MODULE(_core, m)
            return nb::cast(boolArray(std::move(found)));
          },
          "indices"_a, nb::kw_only(), "out"_a = nb::none(),
+         nb::sig("def is_alive(self, indices: _IntArray, *, out: numpy.typing.NDArray[numpy.bool_] | None = None) -> numpy.typing.NDArray[numpy.bool_]"),
          "For each index of an array-like of integers, whether it names an\n"
          "object still in the grid: a bool array, in order. As for a single\n"
          "index, one that is negative or out of range is False, not an error.\n"
@@ -887,6 +899,7 @@ NB_MODULE(_core, m)
            return self.contains(x, y, z);
          },
          "x"_a, "y"_a, "z"_a,
+         nb::sig("def contains(self, x: _Real, y: _Real, z: _Real) -> bool"),
          "True if a query at the point is accepted, that is, if the point lies\n"
          "in the box. False for a NaN coordinate. Raises nothing for any real\n"
          "coordinates; TypeError if one is not a real number.")
@@ -909,6 +922,7 @@ NB_MODULE(_core, m)
            return nb::cast(boolArray(std::move(found)));
          },
          "x"_a, "y"_a, "z"_a, nb::kw_only(), "out"_a = nb::none(),
+         nb::sig("def contains(self, x: _RealArray, y: _RealArray, z: _RealArray, *, out: numpy.typing.NDArray[numpy.bool_] | None = None) -> numpy.typing.NDArray[numpy.bool_]"),
          "For each of an array of points, whether a query at it is accepted,\n"
          "that is, whether it lies in the box: a bool array, in query order.\n"
          "False for a NaN coordinate; no point makes it raise.\n\n"
@@ -927,6 +941,7 @@ NB_MODULE(_core, m)
              self.get_nObjects(), triple(self.get_nCells()), self.get_cellsize(),
              nb::make_tuple(self.get_periodic()[0], self.get_periodic()[1], self.get_periodic()[2]));
          },
+         nb::sig("def __repr__(self) -> str"),
          "A short description: the object count, cells per axis, cell side and\n"
          "periodic axes.")
 
@@ -941,11 +956,13 @@ NB_MODULE(_core, m)
     .def_prop_ro("lims",
                  [](const meshsearch::MeshGrid& self) { return limsArray(self.get_lims()); },
                  nb::rv_policy::move,
+                 nb::sig("def lims(self) -> numpy.typing.NDArray[numpy.float64]"),
                  "The box as a 3x2 array: grown to whole cells on a non-periodic axis,\n"
                  "exactly the limits given on a periodic one.")
 
     .def_prop_ro("n_cells",
                  [](const meshsearch::MeshGrid& self) { return triple(self.get_nCells()); },
+                 nb::sig("def n_cells(self) -> tuple[int, int, int]"),
                  "Cells per axis.")
 
     .def_prop_ro("cellsize", &meshsearch::MeshGrid::get_cellsize,
@@ -958,6 +975,7 @@ NB_MODULE(_core, m)
                    const auto p = self.get_periodic();
                    return nb::make_tuple(p[0], p[1], p[2]);
                  },
+                 nb::sig("def periodic(self) -> tuple[bool, bool, bool]"),
                  "Per axis, whether the box is periodic: a tuple of three bools.")
 
     .def("nearest_object",
@@ -965,6 +983,7 @@ NB_MODULE(_core, m)
            return self.nearestObject(x, y, z);
          },
          "x"_a, "y"_a, "z"_a,
+         nb::sig("def nearest_object(self, x: _Real, y: _Real, z: _Real) -> int"),
          "Index of the object nearest to a point. An object lying on the\n"
          "point is at distance 0 and is the answer; ties go to the lower index.\n\n"
          "Raises meshsearch.Error if the point is outside the box or the grid\n"
@@ -975,6 +994,7 @@ NB_MODULE(_core, m)
            return self.nearestObject(scalarIndex(index));
          },
          "index"_a,
+         nb::sig("def nearest_object(self, index: _Int) -> int"),
          "Index of the object nearest to an object. The query object is\n"
          "excluded by identity, not by distance: another object coincident\n"
          "with it is at distance 0 and may be the answer.\n\n"
@@ -1004,6 +1024,7 @@ NB_MODULE(_core, m)
            return nb::cast(indexArray(std::move(found)));
          },
          "x"_a, "y"_a, "z"_a, nb::kw_only(), "out"_a = nb::none(), "workers"_a = 1,
+         nb::sig("def nearest_object(self, x: _RealArray, y: _RealArray, z: _RealArray, *, out: numpy.typing.NDArray[numpy.uint32] | None = None, workers: int = 1) -> numpy.typing.NDArray[numpy.uint32]"),
          "The object nearest to each of an array-like of points: a uint32 array\n"
          "with one index per query, in query order.\n"
          "A large batch is answered in cell order internally, which is faster;\n"
@@ -1050,6 +1071,7 @@ NB_MODULE(_core, m)
            return nb::cast(indexArray(std::move(found)));
          },
          "indices"_a, nb::kw_only(), "out"_a = nb::none(), "workers"_a = 1,
+         nb::sig("def nearest_object(self, indices: _IntArray, *, out: numpy.typing.NDArray[numpy.uint32] | None = None, workers: int = 1) -> numpy.typing.NDArray[numpy.uint32]"),
          "The object nearest to each object of an array of indices, each\n"
          "excluded from its own answer: a uint32 array with one index per\n"
          "query, in query order.\n\n"
@@ -1089,6 +1111,7 @@ NB_MODULE(_core, m)
            return indexArray(self.nearestObjects(readCount(n), x, y, z));
          },
          "n"_a, "x"_a, "y"_a, "z"_a,
+         nb::sig("def nearest_objects(self, n: _Int, x: _Real, y: _Real, z: _Real) -> numpy.typing.NDArray[numpy.uint32]"),
          "The n objects nearest to a point, nearest first, as a uint32 array;\n"
          "ties by ascending index, so a tie at the last place keeps the lower\n"
          "indices. n = 0 returns an empty array.\n\n"
@@ -1101,6 +1124,7 @@ NB_MODULE(_core, m)
            return indexArray(self.nearestObjects(count, scalarIndex(index)));
          },
          "n"_a, "index"_a,
+         nb::sig("def nearest_objects(self, n: _Int, index: _Int) -> numpy.typing.NDArray[numpy.uint32]"),
          "The n objects nearest to an object, nearest first; ties by ascending\n"
          "index. A tie at the last place keeps the lower indices. The query\n"
          "object is excluded by identity, not by distance: another object\n"
@@ -1133,6 +1157,7 @@ NB_MODULE(_core, m)
            return nb::cast(owned<unsigned int, 2>(std::move(found), {queries, size_t(n)}));
          },
          "n"_a, "x"_a, "y"_a, "z"_a, nb::kw_only(), "out"_a = nb::none(), "workers"_a = 1,
+         nb::sig("def nearest_objects(self, n: _Int, x: _RealArray, y: _RealArray, z: _RealArray, *, out: numpy.typing.NDArray[numpy.uint32] | None = None, workers: int = 1) -> numpy.typing.NDArray[numpy.uint32]"),
          "The n objects nearest to each of an array of points, nearest first;\n"
          "ties by ascending index: a uint32 array of shape (n_query, n),\n"
          "rectangular because every query returns exactly n. A tie at the\n"
@@ -1184,6 +1209,7 @@ NB_MODULE(_core, m)
            return nb::cast(owned<unsigned int, 2>(std::move(found), {queries, size_t(n)}));
          },
          "n"_a, "indices"_a, nb::kw_only(), "out"_a = nb::none(), "workers"_a = 1,
+         nb::sig("def nearest_objects(self, n: _Int, indices: _IntArray, *, out: numpy.typing.NDArray[numpy.uint32] | None = None, workers: int = 1) -> numpy.typing.NDArray[numpy.uint32]"),
          "The n objects nearest to each object of an array of indices, nearest\n"
          "first, each object excluded from its own answer; ties by ascending\n"
          "index: a uint32 array of shape (len(indices), n).\n\n"
@@ -1224,6 +1250,7 @@ NB_MODULE(_core, m)
            return indexArray(self.closeObjects(x, y, z, rmax, rmin));
          },
          "x"_a, "y"_a, "z"_a, "rmax"_a, "rmin"_a = 0.,
+         nb::sig("def close_objects(self, x: _Real, y: _Real, z: _Real, rmax: _Real, rmin: _Real = 0.0) -> numpy.typing.NDArray[numpy.uint32]"),
          "Objects at distance d from a point, with rmin <= d <= rmax, as a\n"
          "uint32 array whose order is not meaningful. The interval is closed at\n"
          "both ends, so an object at exactly either radius is returned, and\n"
@@ -1240,6 +1267,7 @@ NB_MODULE(_core, m)
            return indexArray(self.closeObjects(scalarIndex(index), rmax, rmin));
          },
          "index"_a, "rmax"_a, "rmin"_a = 0.,
+         nb::sig("def close_objects(self, index: _Int, rmax: _Real, rmin: _Real = 0.0) -> numpy.typing.NDArray[numpy.uint32]"),
          "Objects at distance d from an object, with rmin <= d <= rmax, as a\n"
          "uint32 array whose order is not meaningful; the interval is the\n"
          "point form's. The query object is excluded by identity, not by\n"
@@ -1266,6 +1294,7 @@ NB_MODULE(_core, m)
            return makeBatch(indexArray(std::move(found.indices)), int64Array(found.offsets));
          },
          "x"_a, "y"_a, "z"_a, "rmax"_a, "rmin"_a = 0., nb::kw_only(), "workers"_a = 1,
+         nb::sig("def close_objects(self, x: _RealArray, y: _RealArray, z: _RealArray, rmax: _Real, rmin: _Real = 0.0, *, workers: int = 1) -> meshsearch.Batch"),
          "Objects at distance d from each of an array of points, with\n"
          "rmin <= d <= rmax, as a meshsearch.Batch (indices, offsets) in compressed-row\n"
          "form: the results of query i are indices[offsets[i]:offsets[i+1]],\n"
@@ -1307,6 +1336,7 @@ NB_MODULE(_core, m)
            return makeBatch(indexArray(std::move(found.indices)), int64Array(found.offsets));
          },
          "indices"_a, "rmax"_a, "rmin"_a = 0., nb::kw_only(), "workers"_a = 1,
+         nb::sig("def close_objects(self, indices: _IntArray, rmax: _Real, rmin: _Real = 0.0, *, workers: int = 1) -> meshsearch.Batch"),
          "Objects at distance d from each object of an array of indices, with\n"
          "rmin <= d <= rmax, each object excluded from its own answer, as a\n"
          "meshsearch.Batch (indices, offsets) in compressed-row form: the results of\n"
@@ -1348,6 +1378,7 @@ NB_MODULE(_core, m)
            return self.countObjects(x, y, z, rmax, rmin);
          },
          "x"_a, "y"_a, "z"_a, "rmax"_a, "rmin"_a = 0.,
+         nb::sig("def count_objects(self, x: _Real, y: _Real, z: _Real, rmax: _Real, rmin: _Real = 0.0) -> int"),
          "Number of objects close_objects would return for a point, counted\n"
          "without collecting them, as an int.\n\n"
          "Raises meshsearch.Error as close_objects does: if the point is\n"
@@ -1359,6 +1390,7 @@ NB_MODULE(_core, m)
            return self.countObjects(scalarIndex(index), rmax, rmin);
          },
          "index"_a, "rmax"_a, "rmin"_a = 0.,
+         nb::sig("def count_objects(self, index: _Int, rmax: _Real, rmin: _Real = 0.0) -> int"),
          "Number of objects close_objects would return for an object, which\n"
          "is excluded, counted without collecting them, as an int.\n\n"
          "Raises meshsearch.IndexError if index is negative, out of range or\n"
@@ -1387,6 +1419,7 @@ NB_MODULE(_core, m)
            return nb::cast(int64Array(found));
          },
          "x"_a, "y"_a, "z"_a, "rmax"_a, "rmin"_a = 0., nb::kw_only(), "out"_a = nb::none(), "workers"_a = 1,
+         nb::sig("def count_objects(self, x: _RealArray, y: _RealArray, z: _RealArray, rmax: _Real, rmin: _Real = 0.0, *, out: numpy.typing.NDArray[numpy.int64] | None = None, workers: int = 1) -> numpy.typing.NDArray[numpy.int64]"),
          "For each of an array of points, the number of objects close_objects\n"
          "would return for it: an int64 array with one count per query, in\n"
          "query order. The indices are never collected, so this is cheaper\n"
@@ -1435,6 +1468,7 @@ NB_MODULE(_core, m)
            return nb::cast(int64Array(found));
          },
          "indices"_a, "rmax"_a, "rmin"_a = 0., nb::kw_only(), "out"_a = nb::none(), "workers"_a = 1,
+         nb::sig("def count_objects(self, indices: _IntArray, rmax: _Real, rmin: _Real = 0.0, *, out: numpy.typing.NDArray[numpy.int64] | None = None, workers: int = 1) -> numpy.typing.NDArray[numpy.int64]"),
          "For each object of an array of indices, the number of objects\n"
          "close_objects would return for it, the object itself excluded: an\n"
          "int64 array with one count per index, in order.\n\n"
@@ -1473,6 +1507,7 @@ NB_MODULE(_core, m)
            return self.get_cell(x, y, z);
          },
          "x"_a, "y"_a, "z"_a,
+         nb::sig("def get_cell(self, x: _Real, y: _Real, z: _Real) -> int"),
          "Linear index of the cell containing a point: (ix * ny + iy) * nz + iz,\n"
          "with (ix, iy, iz) from get_cell_coords and (nx, ny, nz) = n_cells.\n\n"
          "Raises meshsearch.Error if the point is outside the box.")
@@ -1482,6 +1517,7 @@ NB_MODULE(_core, m)
            return triple(self.get_cellCoords(x, y, z));
          },
          "x"_a, "y"_a, "z"_a,
+         nb::sig("def get_cell_coords(self, x: _Real, y: _Real, z: _Real) -> tuple[int, int, int]"),
          "Cell coordinates (ix, iy, iz) of the cell containing a point.\n\n"
          "Raises meshsearch.Error if the point is outside the box.")
 
@@ -1490,12 +1526,14 @@ NB_MODULE(_core, m)
            return indexArray(self.get_objectsInCell(x, y, z));
          },
          "x"_a, "y"_a, "z"_a,
+         nb::sig("def get_objects_in_cell(self, x: _Real, y: _Real, z: _Real) -> numpy.typing.NDArray[numpy.uint32]"),
          "Objects in the cell containing a point, as a uint32 array.\n\n"
          "Raises meshsearch.Error if the point is outside the box.")
 
     .def("remove_object",
          [](meshsearch::MeshGrid& self, const nb::object& index) { self.removeObject(scalarIndex(index)); },
          "index"_a,
+         nb::sig("def remove_object(self, index: _Int) -> None"),
          "Remove an object. Its index stays invalid for the life of the grid,\n"
          "and its memory is not returned. Must not run while another thread\n"
          "uses the grid.\n\n"
@@ -1507,6 +1545,7 @@ NB_MODULE(_core, m)
            return self.addObject(x, y, z);
          },
          "x"_a, "y"_a, "z"_a,
+         nb::sig("def add_object(self, x: _Real, y: _Real, z: _Real) -> int"),
          "Add an object and return its index, one past the highest ever issued.\n"
          "The box is not refitted, and memory is not reclaimed: to add many\n"
          "objects, build a new grid. Must not run while another thread uses\n"
