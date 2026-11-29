@@ -12,6 +12,7 @@ import subprocess
 import sys
 import sysconfig
 import threading
+import warnings
 
 import numpy as np
 import pytest
@@ -2305,7 +2306,6 @@ def test_every_input_layout_builds_the_same_grid(name, cellsize, kwargs):
         "read-only": readonly,
         "big-endian": big_endian,
         "list of triples": pos.tolist(),
-        "object array": pos.astype(object),
     }
     for label, xyz in columns.items():
         assert grid_signature(meshsearch.MeshGrid(*xyz, cellsize, **kwargs), 1) == expected, label
@@ -2442,9 +2442,8 @@ def test_separate_arrays_of_real_numbers_not_one_dimensional_raise_error(bad):
     None, "abc", ["1"] * 10, np.arange(10).astype("datetime64[s]"), (v for v in range(10)),
 ], ids=lambda b: type(b).__name__ + str(getattr(b, "shape", "")))
 def test_separate_arrays_that_are_not_real_numbers_raise_type_error(bad):
-    """The cases the sequence conversion refuses, as they always were.
-    Complex numbers are not among them: they are converted, with numpy's
-    ComplexWarning, as they always were."""
+    """The cases the sequence conversion refuses. Complex numbers and object
+    arrays, which it would take, have their own tests further down."""
     ok = np.zeros(10)
     with pytest.raises(TypeError):
         meshsearch.MeshGrid(bad, ok, ok, 0.2, limits=BOX)
@@ -2458,3 +2457,228 @@ def test_separate_arrays_of_different_lengths_raise_whatever_their_layout():
         meshsearch.MeshGrid(pos[:, 0], pos[:99, 1], pos[:, 2], 0.2)
     with pytest.raises(meshsearch.Error, match="differ in length"):
         meshsearch.MeshGrid(pos[:, 0].tolist(), pos[:, 1].astype(np.float32), np.zeros(3), 0.2)
+
+
+# --------------------------------------------------------------------------
+# complex numbers and object arrays are not coordinates
+#
+# Every member that reads coordinates raises TypeError for them, in each of
+# x, y and z: both constructors, the single form of every query and its
+# batch. float() takes a numpy complex number, dropping the imaginary part
+# with a ComplexWarning, and takes whatever an object array holds; so a member
+# that converted its arguments that way built a grid, or answered, from
+# numbers the caller never gave. The tests also require that no warning is
+# issued: the refusal must come before any conversion, not after one.
+
+
+def not_real_columns(n):
+    """One-dimensional coordinates that are not real numbers, of length n."""
+    v = np.linspace(0.1, 0.9, n)
+    return {
+        "complex128": v + 1j,
+        "complex128, imaginary part 0": v.astype(np.complex128),
+        "complex64": v.astype(np.complex64),
+        "object array of floats": v.astype(object),
+        "object array of complex": (v + 1j).astype(object),
+        "empty complex": np.zeros(0, dtype=np.complex128),
+        "empty object": np.zeros(0, dtype=object),
+        "list of complex": [complex(a, 1.0) for a in v],
+        "list of numpy complex128": [np.complex128(a) for a in v],
+        "list of numpy complex64": [np.complex64(a) for a in v],
+        "floats, the last a numpy complex": v.tolist()[:-1] + [np.complex128(0.5)],
+        "list of 0-d object arrays": [np.array(a, dtype=object) for a in v],
+    }
+
+
+def not_real_rows(n):
+    """Points as rows that are not real numbers."""
+    pos = np.random.default_rng(61).random((n, 3))
+    one_complex = pos.tolist()
+    one_complex[-1][1] = np.complex64(0.5)
+    return {
+        "complex128": pos + 1j,
+        "complex64": pos.astype(np.complex64),
+        "object array of floats": pos.astype(object),
+        "empty complex": np.zeros((0, 3), dtype=np.complex128),
+        "list of complex rows": list(pos + 1j),
+        "list of object rows": list(pos.astype(object)),
+        "lists of complex": (pos + 1j).tolist(),
+        "lists of numpy complex128": [[np.complex128(a) for a in row] for row in pos],
+        "lists of floats, one numpy complex": one_complex,
+        # A wrong shape as well: the type is refused first.
+        "complex of shape (N, 2)": np.zeros((n, 2), dtype=np.complex128),
+    }
+
+
+def raises_type_error_without_warning(call):
+    # Warnings are recorded, not turned into errors: as an error the
+    # ComplexWarning would make the conversion itself fail with TypeError,
+    # and a member that still converted would pass.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(TypeError):
+            call()
+    assert not caught
+
+
+@pytest.mark.parametrize("label", list(not_real_columns(1)))
+def test_constructor_from_columns_refuses_complex_and_object_input(label):
+    bad = not_real_columns(12)[label]
+    ok = np.full(len(bad), 0.5)
+    for args in ((bad, ok, ok), (ok, bad, ok), (ok, ok, bad), (bad, bad, bad)):
+        raises_type_error_without_warning(lambda: meshsearch.MeshGrid(*args, 0.2, limits=BOX))
+
+
+@pytest.mark.parametrize("label", list(not_real_rows(1)))
+def test_constructor_from_rows_refuses_complex_and_object_input(label):
+    bad = not_real_rows(12)[label]
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(bad, 0.2, limits=BOX))
+
+
+# What float() would take although it is not a real number. A Python complex
+# has no __float__ and was always refused; it is here so that it stays so.
+NOT_REAL_NUMBERS = {
+    "complex": 0.5 + 1j,
+    "numpy complex128": np.complex128(0.5 + 1j),
+    "numpy complex128, imaginary part 0": np.complex128(0.5),
+    "numpy complex64": np.complex64(0.5),
+    "0-d complex array": np.array(0.5 + 0j),
+    "0-d object array": np.array(0.5, dtype=object),
+}
+
+SINGLE_POINT_FORMS = {
+    "contains": lambda g, x, y, z: g.contains(x, y, z),
+    "nearest_object": lambda g, x, y, z: g.nearest_object(x, y, z),
+    "nearest_objects": lambda g, x, y, z: g.nearest_objects(3, x, y, z),
+    "close_objects": lambda g, x, y, z: g.close_objects(x, y, z, 0.2),
+    "count_objects": lambda g, x, y, z: g.count_objects(x, y, z, 0.2),
+    "get_cell": lambda g, x, y, z: g.get_cell(x, y, z),
+    "get_cell_coords": lambda g, x, y, z: g.get_cell_coords(x, y, z),
+    "get_objects_in_cell": lambda g, x, y, z: g.get_objects_in_cell(x, y, z),
+    "add_object": lambda g, x, y, z: g.add_object(x, y, z),
+}
+
+BATCH_POINT_FORMS = {name: SINGLE_POINT_FORMS[name]
+                     for name in ("contains", "nearest_object", "nearest_objects", "close_objects", "count_objects")}
+
+
+@pytest.mark.parametrize("member", list(SINGLE_POINT_FORMS))
+def test_single_forms_refuse_complex_and_object_coordinates(member):
+    grid = meshsearch.MeshGrid(np.random.default_rng(62).random((200, 3)), 0.2, limits=BOX)
+    call = SINGLE_POINT_FORMS[member]
+    for bad in NOT_REAL_NUMBERS.values():
+        for args in ((bad, 0.5, 0.5), (0.5, bad, 0.5), (0.5, 0.5, bad)):
+            raises_type_error_without_warning(lambda: call(grid, *args))
+    # A refused add_object adds nothing.
+    assert len(grid) == 200
+    # Real numbers of the same kinds are still taken.
+    for good in (0.5, 1, np.float32(0.5), np.int64(0), np.array(0.5)):
+        call(grid, good, 0.5, 0.5)
+        call(grid, 0.5, 0.5, good)
+
+
+@pytest.mark.parametrize("member", list(BATCH_POINT_FORMS))
+def test_batch_forms_refuse_complex_and_object_coordinates(member):
+    grid = meshsearch.MeshGrid(np.random.default_rng(63).random((200, 3)), 0.2, limits=BOX)
+    call = BATCH_POINT_FORMS[member]
+    for bad in not_real_columns(12).values():
+        ok = np.full(len(bad), 0.5)
+        for args in ((bad, ok, ok), (ok, bad, ok), (ok, ok, bad)):
+            raises_type_error_without_warning(lambda: call(grid, *args))
+
+
+# The same refusal for the other arguments read as real numbers: cellsize,
+# rmax and rmin, which are single numbers, and limits, a 3x2 matrix. float()
+# took a numpy complex radius or cell side as it took a complex coordinate,
+# and limits were converted element by element, so a complex or object
+# matrix became a box.
+
+RADIUS_FORMS = {
+    "close_objects, point": lambda g, rmax, rmin: g.close_objects(0.5, 0.5, 0.5, rmax, rmin),
+    "close_objects, index": lambda g, rmax, rmin: g.close_objects(3, rmax, rmin),
+    "close_objects, points": lambda g, rmax, rmin: g.close_objects([0.5, 0.2], [0.5, 0.2], [0.5, 0.2], rmax, rmin),
+    "close_objects, indices": lambda g, rmax, rmin: g.close_objects([3, 4], rmax, rmin),
+    "count_objects, point": lambda g, rmax, rmin: g.count_objects(0.5, 0.5, 0.5, rmax, rmin),
+    "count_objects, index": lambda g, rmax, rmin: g.count_objects(3, rmax, rmin),
+    "count_objects, points": lambda g, rmax, rmin: g.count_objects([0.5, 0.2], [0.5, 0.2], [0.5, 0.2], rmax, rmin),
+    "count_objects, indices": lambda g, rmax, rmin: g.count_objects([3, 4], rmax, rmin),
+}
+
+
+@pytest.mark.parametrize("form", list(RADIUS_FORMS))
+def test_radii_refuse_complex_and_object_input(form):
+    grid = meshsearch.MeshGrid(np.random.default_rng(64).random((200, 3)), 0.2, limits=BOX)
+    call = RADIUS_FORMS[form]
+    for bad in NOT_REAL_NUMBERS.values():
+        raises_type_error_without_warning(lambda: call(grid, bad, 0.0))
+        raises_type_error_without_warning(lambda: call(grid, 0.3, bad))
+        raises_type_error_without_warning(lambda: call(grid, rmax=bad, rmin=0.0))
+        raises_type_error_without_warning(lambda: call(grid, bad, bad))
+    # Real numbers of the same kinds are still taken, and give one answer.
+    def plain(result):
+        if isinstance(result, tuple):
+            return [np.asarray(part).tolist() for part in result]
+        return np.asarray(result).tolist()
+
+    expected = plain(call(grid, 1.0, 0.0))
+    for good in (1.0, 1, np.float32(1.0), np.int64(1), np.array(1.0)):
+        assert plain(call(grid, good, 0.0)) == expected
+        call(grid, 2.0, good)
+
+
+@pytest.mark.parametrize("label", list(NOT_REAL_NUMBERS))
+def test_cellsize_refuses_complex_and_object_input(label):
+    bad = NOT_REAL_NUMBERS[label]
+    pos = np.random.default_rng(65).random((50, 3))
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(pos, bad, limits=BOX))
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(pos[:, 0], pos[:, 1], pos[:, 2], bad))
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(pos, cellsize=bad))
+
+
+def test_cellsize_takes_every_real_number():
+    pos = np.random.default_rng(65).random((50, 3))
+    for good in (1.0, 1, np.float32(1.0), np.int64(1), np.array(1.0)):
+        assert meshsearch.MeshGrid(pos, good, limits=BOX).cellsize == 1.0
+
+
+def not_real_limits():
+    """Limits that are not real numbers; all but the last three are 3x2."""
+    box = np.array([[0.0, 1.0], [0.0, 2.0], [-1.0, 1.0]])
+    one_complex = box.tolist()
+    one_complex[1][1] = np.complex64(2.0)
+    one_object = box.tolist()
+    one_object[2][0] = np.array(-1.0, dtype=object)
+    return {
+        "complex128": box + 1j,
+        "complex128, imaginary part 0": box.astype(np.complex128),
+        "complex64": box.astype(np.complex64),
+        "object array of floats": box.astype(object),
+        "object array of complex": (box + 1j).astype(object),
+        "list of complex rows": list(box + 0j),
+        "list of object rows": list(box.astype(object)),
+        "lists of complex": (box + 1j).tolist(),
+        "lists of numpy complex128": [[np.complex128(a) for a in row] for row in box],
+        "lists of floats, one numpy complex": one_complex,
+        "lists of floats, one 0-d object array": one_object,
+        # A wrong shape as well: the type is refused first, as for pos.
+        "complex of shape (2, 3)": np.zeros((2, 3), dtype=np.complex128),
+        "empty complex": np.zeros((0, 2), dtype=np.complex128),
+        "empty object": np.zeros(0, dtype=object),
+    }
+
+
+@pytest.mark.parametrize("label", list(not_real_limits()))
+def test_limits_refuse_complex_and_object_input(label):
+    bad = not_real_limits()[label]
+    pos = np.random.default_rng(66).random((50, 3))
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(pos, 0.25, limits=bad))
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(pos[:, 0], pos[:, 1], pos[:, 2], 0.25, limits=bad))
+    raises_type_error_without_warning(lambda: meshsearch.MeshGrid(pos, 0.25, limits=bad, periodic=True))
+
+
+def test_limits_take_every_matrix_of_real_numbers():
+    pos = np.random.default_rng(66).random((50, 3))
+    box = np.array([[0.0, 1.0], [0.0, 2.0], [-1.0, 1.0]])
+    for good in (box, box.tolist(), tuple(map(tuple, box.tolist())), box.astype(np.float32), box.astype(np.int64),
+                 np.asfortranarray(box), list(box), [[np.float32(a) for a in row] for row in box]):
+        assert np.array_equal(meshsearch.MeshGrid(pos, 0.5, limits=good, periodic=True).lims, box)

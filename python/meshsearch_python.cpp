@@ -108,6 +108,106 @@ namespace {
     return nb::ndarray<nb::numpy, bool, nb::ndim<1>>(reinterpret_cast<bool*>(held->data()), 1, shape.data(), owner);
   }
 
+  bool realKind (const char kind) noexcept
+  {
+    return kind == 'f' || kind == 'i' || kind == 'u' || kind == 'b';
+  }
+
+  // What an argument given as one number is, a coordinate, a radius or the
+  // cell side: a real number of Python's or numpy's, something to refuse
+  // although float() would take it, or neither.
+  // Refused are complex numbers, since float() takes numpy's and drops the
+  // imaginary part with a warning, and numpy scalars and arrays of anything
+  // else that is not real, an object array for instance. The answer is read
+  // from the base classes of the type, in one pass: Python's by identity,
+  // numpy's by name, since the module does not hold numpy's types. Looking up
+  // the dtype of each number instead would cost a float32 or int64
+  // coordinate several times the call it is given to; only a 0-d array,
+  // which says nothing by its type, has its dtype read.
+  enum class Number { real, refused, other };
+
+  bool sameName (const char* a, const char* b) noexcept
+  {
+    while (*a != '\0' && *a == *b) { ++a; ++b; }
+    return *a == *b;
+  }
+
+  Number numberKind (PyObject* value) noexcept
+  {
+    PyObject* bases = Py_TYPE(value)->tp_mro;
+    if (bases == nullptr) return Number::other;
+    const Py_ssize_t count = PyTuple_GET_SIZE(bases);
+    for (Py_ssize_t i=0; i<count; ++i) {
+      const PyTypeObject* base = reinterpret_cast<PyTypeObject*>(PyTuple_GET_ITEM(bases, i));
+      if (base == &PyFloat_Type || base == &PyLong_Type) return Number::real;
+      if (base == &PyComplex_Type) return Number::refused;
+      const char* name = base->tp_name;
+      if (name[0] != 'n' || name[1] != 'u' || name[2] != 'm' || name[3] != 'p' || name[4] != 'y' || name[5] != '.')
+        continue;
+      name += 6;
+      if (sameName(name, "floating") || sameName(name, "integer")) return Number::real;
+      if (sameName(name, "complexfloating")) return Number::refused;
+      if (sameName(name, "generic")) return isBool(value) ? Number::real : Number::refused;
+      if (sameName(name, "ndarray")) {
+        char kind = 0;
+        PyObject* dtype = PyObject_GetAttrString(value, "dtype");
+        PyObject* text = dtype != nullptr ? PyObject_GetAttrString(dtype, "kind") : nullptr;
+        if (text != nullptr && PyUnicode_Check(text) && PyUnicode_GetLength(text) == 1)
+          kind = static_cast<char>(PyUnicode_ReadChar(text, 0));
+        Py_XDECREF(text);
+        Py_XDECREF(dtype);
+        PyErr_Clear();
+        return realKind(kind) ? Number::real : Number::refused;
+      }
+    }
+    return Number::other;
+  }
+
+  // Whether a sequence of numbers holds an element to refuse; with depth
+  // 2, whether a sequence of rows does. A list or tuple is read where it is;
+  // any other sequence is listed first, as the conversion that follows will
+  // list it.
+  bool holdsRefused (PyObject* sequence, const int depth)
+  {
+    nb::object listed;
+    if (!PyList_Check(sequence) && !PyTuple_Check(sequence)) {
+      if (!PySequence_Check(sequence) || PyUnicode_Check(sequence) || PyBytes_Check(sequence)) return false;
+      listed = nb::steal(PySequence_Fast(sequence, ""));
+      if (!listed.is_valid()) {
+        PyErr_Clear();
+        return false;
+      }
+      sequence = listed.ptr();
+    }
+    PyObject** items = PySequence_Fast_ITEMS(sequence);
+    const Py_ssize_t size = PySequence_Fast_GET_SIZE(sequence);
+    for (Py_ssize_t i=0; i<size; ++i) {
+      PyObject* item = items[i];
+      PyTypeObject* type = Py_TYPE(item);
+      if (type == &PyFloat_Type || type == &PyLong_Type) continue;
+      if (type == &PyList_Type || type == &PyTuple_Type) {
+        if (depth > 1 && holdsRefused(item, depth-1)) return true;
+        continue;
+      }
+      const Number kind = numberKind(item);
+      if (kind == Number::refused) return true;
+      if (kind == Number::other && depth > 1 && holdsRefused(item, depth-1)) return true;
+    }
+    return false;
+  }
+
+  // An argument that is one real number: a coordinate of a single query or
+  // of add_object, a radius, the cell side.
+  struct Real {
+    double value;
+    operator double () const { return value; }
+  };
+
+  // The limits keyword of the constructors: None or a 3x2 matrix.
+  struct Limits {
+    std::optional<std::vector<std::vector<double>>> value;
+  };
+
   // An argument whose type has a length is a batch; anything else is a
   // single point or index. The type's slots are read, not called, so a
   // scalar is told apart without raising; only an object whose type has a
@@ -193,10 +293,13 @@ namespace {
   // already laid out as the C++ constructor reads it, float64 and
   // C-contiguous, is read where it is, through the buffer protocol or
   // DLPack. Any other numpy array of real numbers or bools is converted by
-  // numpy in one pass. Anything else, a list or an object array for
-  // instance, goes through nanobind's sequence conversion, the one the
-  // constructor has always used, so that what it accepts and refuses is
-  // unchanged; a shape it cannot take is a meshsearch.Error.
+  // numpy in one pass, and a numpy array of anything else, complex numbers
+  // or objects for instance, is a TypeError. What is not a numpy array, a
+  // list for instance, goes through nanobind's sequence conversion, the one
+  // the constructor has always used, which takes each element as float()
+  // does; complex numbers are refused before it, because float() takes
+  // numpy's with a warning. A shape that cannot be taken is a
+  // meshsearch.Error.
   using Column = nb::ndarray<nb::ro, double, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
   using Rows = nb::ndarray<nb::ro, double, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>;
 
@@ -208,13 +311,9 @@ namespace {
     const double* data () const { return held.is_valid() ? in_place : converted.data(); }
   };
 
-  // A numpy array whose values numpy itself converts to float64 exactly as
-  // the sequence conversion would, element by element.
-  bool numpyReal (const nb::handle& a)
+  bool numpyArray (const nb::handle& a)
   {
-    if (!nb::isinstance(a, nb::module_::import_("numpy").attr("ndarray"))) return false;
-    const char kind = kindOf(nb::borrow(a));
-    return kind == 'f' || kind == 'i' || kind == 'u' || kind == 'b';
+    return nb::isinstance(a, nb::module_::import_("numpy").attr("ndarray"));
   }
 
   nb::object asFloat64 (const nb::handle& a)
@@ -245,7 +344,8 @@ namespace {
     const std::string wanted = std::string(name)+" must be a one-dimensional array of real numbers";
     nb::object source = nb::borrow(argument);
     Column column;
-    if (numpyReal(source)) {
+    if (numpyArray(source)) {
+      if (!realKind(kindOf(source))) throw nb::type_error(wanted.c_str());
       if (nb::cast<size_t>(source.attr("ndim")) != 1) throw meshsearch::Error(wanted);
       if (!nb::try_cast(source, column, false)) source = asFloat64(source);
     }
@@ -256,6 +356,7 @@ namespace {
       c.points = column.shape(0);
       return c;
     }
+    if (holdsRefused(source.ptr(), 1)) throw nb::type_error(wanted.c_str());
     if (!nb::try_cast(source, c.converted, true)) refuseCoords(argument, wanted, false);
     c.points = c.converted.size();
     return c;
@@ -266,7 +367,8 @@ namespace {
     const char* const wanted = "pos must be an array of real numbers of shape (N, 3)";
     nb::object source = nb::borrow(argument);
     Rows rows;
-    if (numpyReal(source)) {
+    if (numpyArray(source)) {
+      if (!realKind(kindOf(source))) throw nb::type_error(wanted);
       if (nb::cast<size_t>(source.attr("ndim")) != 2 || nb::cast<size_t>(source.attr("shape")[nb::int_(1)]) != 3)
         throw meshsearch::Error(wanted);
       if (!nb::try_cast(source, rows, false)) source = asFloat64(source);
@@ -278,6 +380,7 @@ namespace {
       c.points = rows.shape(0);
       return c;
     }
+    if (holdsRefused(source.ptr(), 2)) throw nb::type_error(wanted);
     std::vector<std::array<double, 3>> triples;
     if (!nb::try_cast(source, triples, true)) refuseCoords(argument, wanted, true);
     c.converted.resize(3*triples.size());
@@ -526,6 +629,53 @@ namespace nanobind::detail {
     }
   };
 
+  // A Real is what a double is, less what numberKind refuses. Without
+  // the convert flag nanobind takes a Python float and nothing else, so there
+  // is nothing to refuse and the check is left to the converting pass.
+  template <>
+  struct type_caster<Real> {
+    NB_TYPE_CASTER(Real, const_name("float"))
+
+    bool from_python (handle src, uint8_t flags, cleanup_list* cleanup) noexcept
+    {
+      const bool converting = (flags & static_cast<uint8_t>(cast_flags::convert)) != 0;
+      if (converting && numberKind(src.ptr()) == Number::refused) return false;
+      make_caster<double> number;
+      if (!number.from_python(src, flags, cleanup)) return false;
+      value.value = number.value;
+      return true;
+    }
+
+    static handle from_cpp (const Real& number, rv_policy, cleanup_list*) noexcept
+    {
+      return PyFloat_FromDouble(number.value);
+    }
+  };
+
+  // Limits are what nanobind converts to a matrix of doubles, less a numpy
+  // array that is not of real numbers and a sequence holding what numberKind
+  // refuses. The check is made on both passes: an object array of Python
+  // floats would pass the one that does not convert.
+  template <>
+  struct type_caster<Limits> {
+    using Matrix = make_caster<std::optional<std::vector<std::vector<double>>>>;
+    NB_TYPE_CASTER(Limits, Matrix::Name)
+
+    bool from_python (handle src, uint8_t flags, cleanup_list* cleanup) noexcept
+    {
+      if (numberKind(src.ptr()) == Number::refused || holdsRefused(src.ptr(), 2)) return false;
+      Matrix matrix;
+      if (!matrix.from_python(src, flags, cleanup)) return false;
+      value.value = std::move(matrix.value);
+      return true;
+    }
+
+    static handle from_cpp (const Limits& limits, rv_policy policy, cleanup_list* cleanup) noexcept
+    {
+      return Matrix::from_cpp(limits.value, policy, cleanup);
+    }
+  };
+
   template <> struct type_caster<BatchArg> : ShapeCaster<BatchArg, true> {};
   template <> struct type_caster<ScalarArg> : ShapeCaster<ScalarArg, false> {};
 
@@ -611,11 +761,11 @@ NB_MODULE(_core, m)
             const nb::handle& x,
             const nb::handle& y,
             const nb::handle& z,
-            const double cellsize,
-            const std::optional<std::vector<std::vector<double>>>& limits,
+            const Real cellsize,
+            const Limits& limits,
             const nb::object& periodic) {
            const Coords X = readColumn(x, "x"), Y = readColumn(y, "y"), Z = readColumn(z, "z");
-           const meshsearch::MeshGrid::Options options = readOptions(limits, periodic);
+           const meshsearch::MeshGrid::Options options = readOptions(limits.value, periodic);
            if (X.points != Y.points || X.points != Z.points)
              throw meshsearch::Error("the coordinate vectors differ in length");
            new (self) meshsearch::MeshGrid(X.data(), Y.data(), Z.data(), X.points, cellsize, options);
@@ -659,18 +809,19 @@ NB_MODULE(_core, m)
          "is missing, the period is below 2**-1000 or the limits too large to\n"
          "shift by it, or the period is not an integer multiple of the\n"
          "shortest. TypeError if periodic is neither a bool nor three bools,\n"
-         "or the coordinates are not arrays of real numbers;\n"
-         "meshsearch.Error if they are not one-dimensional.\n"
+         "or the coordinates are not arrays of real numbers, or cellsize or\n"
+         "limits are not real numbers, complex numbers included;\n"
+         "meshsearch.Error if the coordinates are not one-dimensional.\n"
          "MemoryError if the grid cannot be allocated.")
 
     .def("__init__",
          [](meshsearch::MeshGrid* self,
             const nb::handle& pos,
-            const double cellsize,
-            const std::optional<std::vector<std::vector<double>>>& limits,
+            const Real cellsize,
+            const Limits& limits,
             const nb::object& periodic) {
            const Coords P = readRows(pos);
-           const meshsearch::MeshGrid::Options options = readOptions(limits, periodic);
+           const meshsearch::MeshGrid::Options options = readOptions(limits.value, periodic);
            new (self) meshsearch::MeshGrid(P.data(), P.points, cellsize, options);
          },
          "pos"_a, "cellsize"_a, nb::kw_only(),
@@ -732,7 +883,7 @@ NB_MODULE(_core, m)
          "or a non-contiguous array raises meshsearch.Error.")
 
     .def("contains",
-         [](const meshsearch::MeshGrid& self, const double x, const double y, const double z) {
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z) {
            return self.contains(x, y, z);
          },
          "x"_a, "y"_a, "z"_a,
@@ -810,7 +961,9 @@ NB_MODULE(_core, m)
                  "Per axis, whether the box is periodic: a tuple of three bools.")
 
     .def("nearest_object",
-         nb::overload_cast<double, double, double>(&meshsearch::MeshGrid::nearestObject, nb::const_),
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z) {
+           return self.nearestObject(x, y, z);
+         },
          "x"_a, "y"_a, "z"_a,
          "Index of the object nearest to a point. An object lying on the\n"
          "point is at distance 0 and is the answer; ties go to the lower index.\n\n"
@@ -932,7 +1085,7 @@ NB_MODULE(_core, m)
 
     .def("nearest_objects",
          [](const meshsearch::MeshGrid& self, const nb::object& n,
-            const double x, const double y, const double z) {
+            const Real x, const Real y, const Real z) {
            return indexArray(self.nearestObjects(readCount(n), x, y, z));
          },
          "n"_a, "x"_a, "y"_a, "z"_a,
@@ -1066,8 +1219,8 @@ NB_MODULE(_core, m)
          "below -1, TypeError if it is not an integer.")
 
     .def("close_objects",
-         [](const meshsearch::MeshGrid& self, const double x, const double y, const double z,
-            const double rmax, const double rmin) {
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z,
+            const Real rmax, const Real rmin) {
            return indexArray(self.closeObjects(x, y, z, rmax, rmin));
          },
          "x"_a, "y"_a, "z"_a, "rmax"_a, "rmin"_a = 0.,
@@ -1083,7 +1236,7 @@ NB_MODULE(_core, m)
 
     .def("close_objects",
          [](const meshsearch::MeshGrid& self, const ScalarArg& index,
-            const double rmax, const double rmin) {
+            const Real rmax, const Real rmin) {
            return indexArray(self.closeObjects(scalarIndex(index), rmax, rmin));
          },
          "index"_a, "rmax"_a, "rmin"_a = 0.,
@@ -1098,7 +1251,7 @@ NB_MODULE(_core, m)
 
     .def("close_objects",
          [](const meshsearch::MeshGrid& self, const BatchArg& x, const nb::object& y, const nb::object& z,
-            const double rmax, const double rmin, const nb::object& workers) {
+            const Real rmax, const Real rmin, const nb::object& workers) {
            const meshsearch::Workers threads = readWorkers(workers);
            const Points points = readPoints(x, y, z);
            const std::vector<double>& X = points.x; const std::vector<double>& Y = points.y; const std::vector<double>& Z = points.z;
@@ -1141,7 +1294,7 @@ NB_MODULE(_core, m)
 
     .def("close_objects",
          [](const meshsearch::MeshGrid& self, const BatchArg& indices,
-            const double rmax, const double rmin, const nb::object& workers) {
+            const Real rmax, const Real rmin, const nb::object& workers) {
            const meshsearch::Workers threads = readWorkers(workers);
            const auto objects = readIndices(indices);
            meshsearch::MeshGrid::Batch found;
@@ -1190,7 +1343,10 @@ NB_MODULE(_core, m)
          "below -1, TypeError if it is not an integer.")
 
     .def("count_objects",
-         nb::overload_cast<double, double, double, double, double>(&meshsearch::MeshGrid::countObjects, nb::const_),
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z,
+            const Real rmax, const Real rmin) {
+           return self.countObjects(x, y, z, rmax, rmin);
+         },
          "x"_a, "y"_a, "z"_a, "rmax"_a, "rmin"_a = 0.,
          "Number of objects close_objects would return for a point, counted\n"
          "without collecting them, as an int.\n\n"
@@ -1199,7 +1355,7 @@ NB_MODULE(_core, m)
          "rmax.")
 
     .def("count_objects",
-         [](const meshsearch::MeshGrid& self, const ScalarArg& index, const double rmax, const double rmin) {
+         [](const meshsearch::MeshGrid& self, const ScalarArg& index, const Real rmax, const Real rmin) {
            return self.countObjects(scalarIndex(index), rmax, rmin);
          },
          "index"_a, "rmax"_a, "rmin"_a = 0.,
@@ -1211,7 +1367,7 @@ NB_MODULE(_core, m)
 
     .def("count_objects",
          [](const meshsearch::MeshGrid& self, const BatchArg& x, const nb::object& y, const nb::object& z,
-            const double rmax, const double rmin, const nb::object& out, const nb::object& workers) -> nb::object {
+            const Real rmax, const Real rmin, const nb::object& out, const nb::object& workers) -> nb::object {
            const meshsearch::Workers threads = readWorkers(workers);
            const Points points = readPoints(x, y, z);
            const std::vector<double>& X = points.x; const std::vector<double>& Y = points.y; const std::vector<double>& Z = points.z;
@@ -1260,7 +1416,7 @@ NB_MODULE(_core, m)
 
     .def("count_objects",
          [](const meshsearch::MeshGrid& self, const BatchArg& indices,
-            const double rmax, const double rmin, const nb::object& out, const nb::object& workers) -> nb::object {
+            const Real rmax, const Real rmin, const nb::object& out, const nb::object& workers) -> nb::object {
            const meshsearch::Workers threads = readWorkers(workers);
            const auto objects = readIndices(indices);
            const size_t queries = objects.size();
@@ -1312,13 +1468,17 @@ NB_MODULE(_core, m)
          "share uses fewer threads. Raises meshsearch.Error if workers is 0 or\n"
          "below -1, TypeError if it is not an integer.")
 
-    .def("get_cell", &meshsearch::MeshGrid::get_cell, "x"_a, "y"_a, "z"_a,
+    .def("get_cell",
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z) {
+           return self.get_cell(x, y, z);
+         },
+         "x"_a, "y"_a, "z"_a,
          "Linear index of the cell containing a point: (ix * ny + iy) * nz + iz,\n"
          "with (ix, iy, iz) from get_cell_coords and (nx, ny, nz) = n_cells.\n\n"
          "Raises meshsearch.Error if the point is outside the box.")
 
     .def("get_cell_coords",
-         [](const meshsearch::MeshGrid& self, const double x, const double y, const double z) {
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z) {
            return triple(self.get_cellCoords(x, y, z));
          },
          "x"_a, "y"_a, "z"_a,
@@ -1326,7 +1486,7 @@ NB_MODULE(_core, m)
          "Raises meshsearch.Error if the point is outside the box.")
 
     .def("get_objects_in_cell",
-         [](const meshsearch::MeshGrid& self, const double x, const double y, const double z) {
+         [](const meshsearch::MeshGrid& self, const Real x, const Real y, const Real z) {
            return indexArray(self.get_objectsInCell(x, y, z));
          },
          "x"_a, "y"_a, "z"_a,
@@ -1342,7 +1502,11 @@ NB_MODULE(_core, m)
          "Raises meshsearch.IndexError if index is negative, out of range or\n"
          "already removed; TypeError if it is not an integer.")
 
-    .def("add_object", &meshsearch::MeshGrid::addObject, "x"_a, "y"_a, "z"_a,
+    .def("add_object",
+         [](meshsearch::MeshGrid& self, const Real x, const Real y, const Real z) {
+           return self.addObject(x, y, z);
+         },
+         "x"_a, "y"_a, "z"_a,
          "Add an object and return its index, one past the highest ever issued.\n"
          "The box is not refitted, and memory is not reclaimed: to add many\n"
          "objects, build a new grid. Must not run while another thread uses\n"
