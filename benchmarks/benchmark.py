@@ -3,12 +3,14 @@
 Each library/size combination runs in its own process, so the memory figure is
 the resident-set growth caused by holding that one structure.
 
-    python benchmarks/benchmark.py                      # uniform and clustered, cell sides 1 and 4
+    python benchmarks/benchmark.py                      # uniform and clustered, cell sides 1, 2 and 4
     python benchmarks/benchmark.py --dists clustered --factors 4
     python benchmarks/benchmark.py --periodic --sizes 1000000 10000000
     python benchmarks/benchmark.py --large-batch --sizes 1000000 10000000
     python benchmarks/benchmark.py --one meshsearch 100000 --factor 4 --dist clustered   # one, as JSON
     python benchmarks/benchmark.py --queries repeat     # the same 1000 queries in every repetition
+    python benchmarks/benchmark.py --workers --sizes 1000000 10000000
+    python benchmarks/benchmark.py --call-overhead
 
 Nothing here is tuned to favour any library. meshsearch is given a cell side
 that is a stated multiple of the mean separation, and every structure is built
@@ -27,6 +29,13 @@ unit cube, so the same points serve the periodic and the non-periodic runs.
 cKDTree(boxsize=1); BallTree has no periodic mode and is left out.
 --large-batch times one call of 1e5 and 1e6 queries on uniform data, which is
 where meshsearch runs a batch in cell order (it does from 1e5 queries).
+
+--workers times the batch forms (nearest, k = 10, radius, count) with
+workers = 1, 2, 4, 8 and -1, at --factors, against cKDTree with workers = 1
+and -1; every other mode runs on one thread.
+--call-overhead times one Python call on 1e6 uniform points at one mean
+separation, repeating 100 query points: the median of five runs of 20,000
+calls, with and without scipy and scikit-learn imported into the process.
 
 --queries fresh (the default) draws new query points for every repetition,
 10,000 per repetition (1e5 or 1e6 with --large-batch), the same draws for every
@@ -53,6 +62,10 @@ REPEATS = 3
 K = 10
 SEED = 20260921
 LARGE_BATCHES = [100_000, 1_000_000]
+WORKERS = [1, 2, 4, 8, -1]
+OVERHEAD_CALLS = 20_000
+OVERHEAD_POINTS = 100
+OVERHEAD_REPEATS = 5
 
 # Thomas process, fixed for every size so that the structure scales with the
 # mean separation: 90 per cent of the points in clusters of about 1000 points
@@ -267,6 +280,90 @@ def run_large(library, n, factor=1, batches=LARGE_BATCHES, reps=REPEATS, mode="f
     return result
 
 
+def run_workers(library, n, factor=1, dist="uniform", workers=1, mode="fresh"):
+    """The batch forms of the four query kinds with a given number of threads."""
+    data = points(n, dist)
+    sets = query_sets(N_QUERIES[mode], n, dist, mode, SEED + 1)
+    csets = [columns(q) for q in sets]
+    mps = n ** (-1 / 3)
+    radius = 2 * mps
+    x, y, z = columns(data)
+    gc.collect()
+    result = {"library": library, "n": n, "k": K, "radius": radius, "factor": factor,
+              "workers": workers, "n_queries": N_QUERIES[mode], "queries": mode}
+    result.update(describe(dist, n))
+
+    if library == "meshsearch":
+        import meshsearch
+        grid = meshsearch.MeshGrid(x, y, z, factor * mps, limits=[[0, 1]] * 3)
+        w = workers
+        result["nn_batch_s"] = timed(lambda c: grid.nearest_object(*c, workers=w), csets)
+        result["knn_batch_s"] = timed(lambda c: grid.nearest_objects(K, *c, workers=w), csets)
+        result["radius_batch_s"] = timed(
+            lambda c: grid.close_objects(*c, radius, workers=w), csets)
+        result["count_batch_s"] = timed(
+            lambda c: grid.count_objects(*c, radius, workers=w), csets)
+        result["radius_count"] = float(np.mean(grid.count_objects(*csets[0], radius)))
+    elif library == "cKDTree":
+        from scipy.spatial import cKDTree
+        tree = cKDTree(data)
+        w = workers
+        result["nn_batch_s"] = timed(lambda q: tree.query(q, k=1, workers=w), sets)
+        result["knn_batch_s"] = timed(lambda q: tree.query(q, k=K, workers=w), sets)
+        result["radius_batch_s"] = timed(
+            lambda q: tree.query_ball_point(q, radius, workers=w), sets)
+        result["count_batch_s"] = timed(
+            lambda q: tree.query_ball_point(q, radius, return_length=True, workers=w), sets)
+        result["radius_count"] = float(np.mean(
+            tree.query_ball_point(sets[0], radius, return_length=True)))
+    else:
+        raise SystemExit(f"unknown library {library}")
+    return result
+
+
+def run_overhead(import_others=False, n=1_000_000):
+    """The cost of one Python call: OVERHEAD_POINTS query points repeated to
+    OVERHEAD_CALLS calls, median of OVERHEAD_REPEATS runs, in microseconds."""
+    import meshsearch
+    if import_others:
+        import scipy.spatial  # noqa: F401
+        import sklearn.neighbors  # noqa: F401
+    data = points(n)
+    mps = n ** (-1 / 3)
+    radius = 2 * mps
+    x, y, z = columns(data)
+    grid = meshsearch.MeshGrid(x, y, z, mps, limits=[[0, 1]] * 3)
+    rows = query_points(OVERHEAD_POINTS, n, "uniform", SEED + 3)
+    reps = OVERHEAD_CALLS // OVERHEAD_POINTS
+    floats = [tuple(float(v) for v in p) for p in rows] * reps
+    arrays = [rows[i] for i in range(OVERHEAD_POINTS)] * reps
+    indices = [int(i) for i in np.random.default_rng(SEED + 4).integers(n, size=OVERHEAD_POINTS)] * reps
+    calls = {
+        "nearest; three Python floats": lambda: [grid.nearest_object(a, b, c) for a, b, c in floats],
+        "nearest; numpy float64 row unpacked": lambda: [grid.nearest_object(*p) for p in arrays],
+        "k10": lambda: [grid.nearest_objects(K, a, b, c) for a, b, c in floats],
+        "radius 2 mean separations": lambda: [grid.close_objects(a, b, c, radius) for a, b, c in floats],
+        "count 2 mean separations": lambda: [grid.count_objects(a, b, c, radius) for a, b, c in floats],
+        "contains": lambda: [grid.contains(a, b, c) for a, b, c in floats],
+        "is_alive": lambda: [grid.is_alive(i) for i in indices],
+    }
+    result = {"n": n, "factor": 1, "calls": len(floats), "points": OVERHEAD_POINTS,
+              "repeats": OVERHEAD_REPEATS, "scipy_sklearn_imported": import_others, "per_call_us": {}}
+    for name, call in calls.items():
+        samples = []
+        for _ in range(OVERHEAD_REPEATS):
+            t = time.perf_counter()
+            call()
+            samples.append(time.perf_counter() - t)
+        result["per_call_us"][name] = float(np.median(samples)) / len(floats) * 1e6
+    return result
+
+
+def number(text):
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
 def spawn(args_list):
     proc = subprocess.run([sys.executable, __file__] + args_list,
                           capture_output=True, text=True)
@@ -279,16 +376,24 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--one", nargs=2, metavar=("LIBRARY", "N"))
     parser.add_argument("--one-large", nargs=2, metavar=("LIBRARY", "N"))
+    parser.add_argument("--one-workers", nargs=2, metavar=("LIBRARY", "N"))
+    parser.add_argument("--one-overhead", action="store_true")
+    parser.add_argument("--import-others", action="store_true",
+                        help="with --one-overhead, import scipy and scikit-learn first")
     parser.add_argument("--sizes", type=int, nargs="*", default=SIZES)
-    parser.add_argument("--factor", type=int, default=1,
+    parser.add_argument("--factor", type=number, default=1,
                         help="cell side, in mean separations (meshsearch only), with --one")
-    parser.add_argument("--factors", type=int, nargs="*", default=[1, 4],
+    parser.add_argument("--factors", type=number, nargs="*", default=[1, 2, 4],
                         help="cell sides to run, in mean separations")
     parser.add_argument("--dist", choices=DISTS, default="uniform", help="with --one")
     parser.add_argument("--dists", nargs="*", choices=DISTS, default=DISTS)
     parser.add_argument("--periodic", action="store_true",
                         help="meshsearch all-periodic against cKDTree(boxsize=1)")
     parser.add_argument("--large-batch", action="store_true")
+    parser.add_argument("--workers", action="store_true",
+                        help="batch forms with workers 1, 2, 4, 8 and -1, against cKDTree")
+    parser.add_argument("--worker-count", type=int, default=1, help="with --one-workers")
+    parser.add_argument("--call-overhead", action="store_true")
     parser.add_argument("--reps", type=int, default=REPEATS, help="repetitions of the large batches")
     parser.add_argument("--queries", choices=["fresh", "repeat"], default="fresh",
                         help="new query points for every repetition (default), or the same ones")
@@ -303,7 +408,42 @@ def main():
                                    reps=args.reps, mode=args.queries)))
         return
 
+    if args.one_workers:
+        print(json.dumps(run_workers(args.one_workers[0], int(args.one_workers[1]), args.factor,
+                                     args.dist, args.worker_count, args.queries)))
+        return
+    if args.one_overhead:
+        print(json.dumps(run_overhead(args.import_others)))
+        return
+
     results = []
+    if args.call_overhead:
+        for others in (False, True):
+            sys.stderr.write(f"  call overhead, scipy and sklearn imported: {others} ... ")
+            sys.stderr.flush()
+            t = time.perf_counter()
+            results.append(spawn(["--one-overhead"] + (["--import-others"] if others else [])))
+            sys.stderr.write(f"{time.perf_counter() - t:.0f} s\n")
+        print(json.dumps(results, indent=2))
+        return
+    if args.workers:
+        runs = [("meshsearch", w) for w in WORKERS] + [("cKDTree", 1), ("cKDTree", -1)]
+        for dist in args.dists:
+            for n in args.sizes:
+                for library, w in runs:
+                    for factor in (args.factors if library == "meshsearch" else [0]):
+                        sys.stderr.write(f"  workers {dist} {library} n={n:,} factor={factor} workers={w} ... ")
+                        sys.stderr.flush()
+                        t = time.perf_counter()
+                        row = spawn(["--one-workers", library, str(n), "--factor", str(factor),
+                                     "--dist", dist, "--worker-count", str(w), "--queries", args.queries])
+                        if "error" in row:
+                            row.update({"library": library, "n": n, "dist": dist, "workers": w})
+                        results.append(row)
+                        sys.stderr.write(f"{time.perf_counter() - t:.0f} s\n")
+        print(json.dumps(results, indent=2))
+        return
+
     libraries = ["meshsearch", "cKDTree"] if (args.periodic or args.large_batch) else LIBRARIES
     for dist in (["uniform"] if args.large_batch else args.dists):
         for n in args.sizes:
