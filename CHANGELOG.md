@@ -6,7 +6,10 @@
 
 - The binary interface has changed: every batch form takes
   `meshsearch::Workers` as its last parameter, and the layout of `MeshGrid`
-  is different. Code built against 0.3 must be recompiled.
+  is different. This concerns the library installed with CMake: code built
+  against its 0.3 archive must be recompiled. The wheel's CMake package
+  compiles the sources with the consumer's code, so a build through it
+  recompiles them anyway.
 
 ### Added
 
@@ -35,6 +38,8 @@
 
 ### Changed
 
+- The speed figures below were measured on an Apple M1 Pro, with Apple clang
+  15 and GCC 16.
 - In Python, meshsearch is a package and its compiled module is
   `meshsearch._core`. The public names, their module, `meshsearch`, and their
   behaviour are unchanged.
@@ -62,8 +67,8 @@
 - With GCC, `countObjects` is up to about three times faster on clustered
   data; with Clang it is unchanged.
 - Large index batches of `countObjects` and `closeObjects` walk each cell's
-  neighbourhood once for all the queries in that cell; the gain is largest
-  on clustered data.
+  neighbourhood once for all the queries in that cell, on a grid with no
+  periodic axis; the gain is largest on clustered data.
 - `closeObjects` is faster, most of all on clustered data and with Clang;
   results and their order are unchanged.
 
