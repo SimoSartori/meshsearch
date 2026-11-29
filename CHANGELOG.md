@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Breaking
+
+- The binary interface has changed: every batch form takes
+  `meshsearch::Workers` as its last parameter, and the layout of `MeshGrid`
+  is different. Code built against 0.3 must be recompiled.
+
 ### Added
 
 - Every batch form of `nearestObject`, `nearestObjects`, `closeObjects` and
@@ -61,8 +67,10 @@
 - `closeObjects` is faster, most of all on clustered data and with Clang;
   results and their order are unchanged.
 
-Results and their order are unchanged by all of the above. Measured
-timings are in the benchmark page.
+Results and their order are unchanged by all of the above. The timings,
+memory and the effect of the cell side and of the number of workers, measured
+for this version, are on the
+[performance page](https://simosartori.github.io/meshsearch/benchmark.html).
 
 ### Fixed
 

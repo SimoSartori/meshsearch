@@ -73,6 +73,21 @@ print(f"objects between 0.10 and 0.15 of the centre: {shell.size} (counted: {cou
 around = grid.nearest_objects(5, nearest)
 print(f"five nearest to object {nearest}: {around}\n")
 
+# Workers. A batch, one call for many query points, may run on several
+# threads: workers=-1 uses every core available to the process, and one, the
+# default, runs it in the calling thread. Choose more than one for a large
+# batch in an otherwise idle process, and one when the program already runs
+# batches from threads of its own. The results, and their order, do not
+# depend on the number of workers.
+qx, qy, qz = rng.random(10_000), rng.random(10_000), rng.random(10_000)
+alone = grid.nearest_objects(10, qx, qy, qz)
+shared = grid.nearest_objects(10, qx, qy, qz, workers=-1)
+assert np.array_equal(shared, alone)
+balls = grid.close_objects(qx, qy, qz, 0.05, workers=-1)
+assert all(np.array_equal(a, b) for a, b in zip(balls, grid.close_objects(qx, qy, qz, 0.05)))
+print(f"10,000 queries on every core give the same results as on one: "
+      f"{balls.indices.size} objects within 0.05\n")
+
 # Removing an object leaves its index permanently invalid; adding one issues a
 # new index. No index is ever reused. Neither call may run while another
 # thread uses the grid.
