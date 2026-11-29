@@ -97,8 +97,8 @@ The result of a batched ``close_objects``
 The version
 -----------
 
-.. autodata:: meshsearch.__version__
-   :no-value:
+.. py:data:: meshsearch.__version__
+   :type: str
 
    The version of the library the module was built from, a string such as
    ``"0.3.0"``; the same as ``MESHSEARCH_VERSION`` in C++.

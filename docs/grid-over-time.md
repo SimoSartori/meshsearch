@@ -5,7 +5,9 @@
 `addObject(x, y, z)` adds an object and returns its index, one past the
 highest ever issued; the point must lie in the box, which is never refitted.
 `removeObject(index)` removes an object, whose index then remains invalid for
-the life of the grid.
+the life of the grid. On the grid of
+[getting started](getting-started.md#queries), with `nearest` the object
+nearest the centre:
 
 ```{literalinclude} ../examples/example.py
 :language: python
@@ -27,14 +29,17 @@ Each object costs **37 bytes**: its coordinates and the bookkeeping that maps
 indices to storage. Each cell costs **48 bytes** on a grid with no periodic
 axis: 16 for the cell and 32 for its share of a table of cell offsets that the
 queries walk. Along a periodic axis the table needs fewer entries, so a grid
-periodic along all three axes spends **about 20 bytes** per cell. At one mean separation there are about as many cells
-as objects: at ten million objects, 353 MiB for the objects and
-461 MiB for the cells, about 0.8 GiB; at two mean separations there are an
-eighth as many cells. Empty cells cost the same as full ones, which matters on clustered
+periodic along all three axes spends **about 20 bytes** per cell. These
+figures hold on grids of a million cells or more; on smaller grids a cell
+costs somewhat more. At one [mean
+separation](getting-started.md#choosing-the-cell-side) there are about as many
+cells as objects: at ten million objects, 353 MiB for the objects and 461 MiB
+for the cells, about 0.8 GiB; at two mean separations there are an eighth as
+many cells. Empty cells cost the same as full ones, which matters on clustered
 data.
 
 Construction allocates nothing beyond the grid itself, and the process grows
-by what the grid allocates ([performance page](benchmark.md#memory)). In
+by no more than what the grid allocates ([performance page](benchmark.md#memory)). In
 Python, a C-contiguous float64 array, numpy's default, or any other
 contiguous float64 buffer is read where it is. Any other input is converted
 first, which costs a temporary 8 bytes per object for each converted

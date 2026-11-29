@@ -39,6 +39,9 @@ the interface. Fitted limits are safe only when every query point is an
 object or is known to lie within their range. An empty set of points requires
 explicit limits.
 
+In the examples of this page, `x, y, z` (`X, Y, Z` in C++) are `n` = 5,000
+uniform points in the unit cube.
+
 ```{literalinclude} ../examples/example.py
 :language: python
 :start-at: "limits = [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]"
@@ -163,11 +166,11 @@ and never raises for a value of the right type. `isAlive(index)` (`is_alive`
 in Python) reports whether an index names an object still in the grid; it is
 the one member taking an index that does not raise for a value of the right
 type, and returns false for an index out of range or removed, and in Python
-for a negative one. Both also take a batch and return one flag
+for a negative one. Both also take a [batch](batches.md) and return one flag
 per entry: a `std::vector<std::uint8_t>` of 0 and 1 in C++, a `bool` array in
 Python. They serve to screen a batch before it is queried. In the example below,
-`qy, qz` are 50,000 uniform query points in the unit cube, `bad_x` holds their
-`x` coordinates with entry 99 moved outside the box, and `n_objects` is the
+`qx, qy, qz` are 50,000 uniform query points in the unit cube, `bad_x` is
+`qx` with entry 99 moved outside the box, and `n_objects` is the
 number of objects in the grid.
 
 ```{literalinclude} ../examples/example_batch.py
@@ -228,7 +231,7 @@ errors included, but not exhaustion of memory or, in Python, a `TypeError`.
   to count;
 - a batch whose coordinate arrays differ in length, or, in Python, an
   argument that is not one-dimensional, a number among arrays included;
-- a number of workers that is 0 or below −1;
+- a number of [workers](batches.md#workers-and-threads) that is 0 or below −1;
 - `addObject` for a point outside the box, or once 4,294,967,295 indices have
   been issued.
 

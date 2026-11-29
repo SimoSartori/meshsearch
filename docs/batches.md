@@ -4,7 +4,9 @@
 
 In the batch examples of this guide, `x, y, z` are `n_objects` = 200,000
 uniform points in the unit cube, `qx, qy, qz` are 50,000 uniform query points,
-and `bad_x` is `qx` with entry 99 moved outside the box.
+and `bad_x` is `qx` with entry 99 moved outside the box (`X, Y, Z`,
+`QX, QY, QZ` and `n` in C++); they are made as shown under *Arguments in
+Python*.
 
 Every query also exists as a *batch*: one call that answers many query points,
 or many objects already in the grid. A batch has the name of the single
@@ -87,12 +89,13 @@ be any one-dimensional array-like of integers; an integer array of any dtype
 is used as it is, never cast, so a negative index, or one not in the grid,
 raises `meshsearch.IndexError`. A list or tuple is converted by numpy first.
 An argument that has a length makes the call a batch, so a one-element list
-returns a one-element result.
+returns a one-element result. The query points of these examples were made
+as follows:
 
 ```{literalinclude} ../examples/example_batch.py
 :language: python
 :start-at: "queries = rng.random((50_000, 3))"
-:end-at: "qz = np.ascontiguousarray(queries[:, 2])"
+:end-at: "qz = queries[:, 2]"
 ```
 
 The package is typed. It installs the stub of its module, so a type checker
@@ -103,14 +106,14 @@ The [Python reference](python.rst) shows the types.
 ## Reusing memory between calls
 
 **In C++**, each query that returns a container also has a form that writes
-into one passed by the caller as the last argument: a
+into one passed by the caller, before `workers` where there is one: a
 `std::vector<unsigned int>` for indices, a `std::vector<std::uint64_t>` for
 counts, a `std::vector<std::uint8_t>` for flags, a `MeshGrid::Batch` for a
 batch of balls or shells. The container is cleared, then filled, and keeps
 its capacity, so with single queries and small batches a container declared
 outside a loop stops allocating once it has reached the largest result. A
 large batch may still allocate working space of its own on every call. In
-every index batch the container may be the index vector itself (for
+every index batch that returns indices the container may be the index vector itself (for
 `closeObjects`, `Batch::indices`); it then does not keep its capacity. If the call
 throws, the content of the container is unspecified.
 
@@ -146,7 +149,8 @@ call. Its last argument gives their number, at least 1, or −1:
 keyword-only `workers=` in Python. One, the default, runs the batch in the
 calling thread. **Results do not depend on the number of workers**: any
 number gives the same indices and counts, in the same order, and the same
-error on invalid input.
+error on invalid input. Here the grid holds 5,000 points and the batch 10,000
+query points.
 
 ```{literalinclude} ../examples/example.py
 :language: python

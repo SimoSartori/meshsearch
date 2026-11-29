@@ -163,7 +163,7 @@ namespace meshsearch {
               double cellsize,
               const Options& opt);
 
-    /// As above with default Options: the box fitted to the data, no
+    /// As above, with default Options: the box fitted to the data, no
     /// periodic axis.
     MeshGrid (const std::vector<double>& X,
               const std::vector<double>& Y,
@@ -189,7 +189,7 @@ namespace meshsearch {
     MeshGrid (const double* X, const double* Y, const double* Z,
               std::size_t n, double cellsize, const Options& opt);
 
-    /// As above with default Options: the box fitted to the data, no
+    /// As above, with default Options: the box fitted to the data, no
     /// periodic axis.
     MeshGrid (const double* X, const double* Y, const double* Z,
               std::size_t n, double cellsize);
@@ -213,7 +213,7 @@ namespace meshsearch {
      */
     MeshGrid (const double* XYZ, std::size_t n, double cellsize, const Options& opt);
 
-    /// As above with default Options: the box fitted to the data, no
+    /// As above, with default Options: the box fitted to the data, no
     /// periodic axis.
     MeshGrid (const double* XYZ, std::size_t n, double cellsize);
 
@@ -299,7 +299,7 @@ namespace meshsearch {
                                              const std::vector<double>& Z,
                                              Workers workers = Workers()) const;
 
-    /// As above, into @p out, the last argument, which is cleared first and
+    /// As above, into @p out, which is cleared first and
     /// keeps its capacity; its content is unspecified if the call throws, and
     /// no other thread may use it during the call. This holds for every
     /// member taking @p out, except an index batch answered into its own

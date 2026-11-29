@@ -336,7 +336,8 @@ up to 25 MiB below at 10⁶; plan with the allocation.
 
 Additions and removals; boxes elongated along one axis; clustering of other
 strengths or shapes; radii other than 2 *s*; the batched `contains` against
-the trees; workers at cell sides other than 1 *s*; GCC and Linux; machines
+the trees; workers at cell sides other than 1 *s*; GCC (the figures above are Apple
+clang) and Linux; machines
 other than the one above.
 
 ## Data files
