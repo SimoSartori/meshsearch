@@ -90,6 +90,29 @@ int main ()
   for (const auto index : around) printf(" %u", index);
   printf("\n\n");
 
+  // Workers. A batch, one call for many query points, may run on several
+  // threads, given as its last argument: Workers(-1) uses every core
+  // available to the process, and the default, one, runs it in the calling
+  // thread. Choose more than one for a large batch in an otherwise idle
+  // process, and one when the program already runs batches from threads of
+  // its own. The results, and their order, do not depend on the number of
+  // workers.
+  std::vector<double> QX, QY, QZ;
+  for (size_t i=0; i<10000; ++i) {
+    QX.push_back(unit(gen));
+    QY.push_back(unit(gen));
+    QZ.push_back(unit(gen));
+  }
+  const meshsearch::Workers every(-1);
+  const std::vector<unsigned int> alone = grid.nearestObjects(10, QX, QY, QZ);
+  const std::vector<unsigned int> shared = grid.nearestObjects(10, QX, QY, QZ, every);
+  const meshsearch::MeshGrid::Batch balls = grid.closeObjects(QX, QY, QZ, 0.05, 0., every);
+  const meshsearch::MeshGrid::Batch single = grid.closeObjects(QX, QY, QZ, 0.05);
+  const bool parallel = shared == alone
+    && balls.indices == single.indices && balls.offsets == single.offsets;
+  printf("10,000 queries on every core give the same results as on one: %s, %zu objects within 0.05\n\n",
+         parallel ? "yes" : "no", balls.indices.size());
+
   // Removing an object leaves its index permanently invalid; adding one
   // issues a new index. No index is ever reused. Neither call may run while
   // another thread uses the grid.
@@ -120,5 +143,5 @@ int main ()
     printf("querying a point outside the box raised Error: %s\n", e.what());
   }
 
-  return same && shell.size() == counted && ten.size() == 10 ? 0 : 1;
+  return same && parallel && shell.size() == counted && ten.size() == 10 ? 0 : 1;
 }

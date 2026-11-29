@@ -80,15 +80,12 @@ move towards its optimum:
 
 - **nearest and *N* nearest:** lower, 1 to 1.5 mean separations;
 - **balls and shells:** higher, since the work grows with the radius measured
-  in cells. A cell side of about 1.5 times the radius is a good choice, and
-  the cell side should never equal the radius: a ball whose radius reaches
-  the cell side makes each query visit a further layer of cells, and was 1.2
-  to 1.7 times slower than at the best side.
+  in cells. A cell side of about 1.5 times the radius is a good choice.
 
 **On clustered data, measure.** The optimum depends on how strongly the data
 cluster and where the queries fall, and on the clustered set of the
 performance page it differs from the uniform one. Build grids at a few cell
-sides between about 0.5 and 4 mean separations and time a batch of queries
+sides between 1 and 4 mean separations and time a batch of queries
 like your own. `benchmarks/benchmark_cellsize.py` does this for the sets of
 the performance page and reports the occupancy of the cells; its source shows
 the steps to repeat on your own points.
@@ -393,25 +390,27 @@ coordinates; the new grid is compact.
 
 What a grid allocates is determined by the number of objects and of cells.
 Each object costs **37 bytes**: its coordinates and the bookkeeping that maps
-indices to storage. Each cell costs **at least 112 bytes** on a grid with no
-periodic axis: 16 for the cell and 96 for a table of cell offsets the queries
-walk, with eight entries per cell. Along a periodic axis the table needs half
-as many entries, so a grid periodic along all three axes spends about 28 bytes
-per cell. At one mean separation there are about as many cells as objects. At ten million objects and one mean
-separation, this is 353 MiB for the objects and at least 1,076 MiB for the
-cells, about 1.4 GiB; at two mean separations there are an eighth as many
+indices to storage. Each cell costs **48 bytes** on a grid with no periodic
+axis: 16 for the cell and 32 for its share of a table of cell offsets that the
+queries walk. Along a periodic axis the table needs fewer entries, so a grid
+periodic along all three axes spends **about 20 bytes** per cell. On a grid of
+a million cells or fewer, a part of the table whose size does not depend on
+the number of cells adds up to about 12 bytes per cell. At one mean
+separation there are about as many cells as objects: at ten million objects, 353 MiB for the objects and 461 MiB for the
+cells, about 0.8 GiB; at two mean separations there are an eighth as many
 cells. Empty cells cost the same as full ones, which matters on clustered
 data.
 
-Construction allocates nothing beyond the grid itself. In Python, float64
-C-contiguous arrays, which is what numpy creates by default, are read where
-they are, and so is any other contiguous float64 buffer, not only numpy. Any other input is converted first, which costs a temporary 8 bytes
-per object for each converted coordinate array: a float32 array, a list, or
-the columns of an (N, 3) array, which are strided; pass such an array whole,
-as `MeshGrid(pos, cellsize)`, to read it in place. The copy is freed when the
-constructor returns, but the allocator may retain the memory in the process.
-The growth of the process therefore varies between runs; the
-[performance page](benchmark.md#memory) gives the measurements.
+Construction allocates nothing beyond the grid itself, and the process grows
+by what the grid allocates; in the measurements of the
+[performance page](benchmark.md#memory) it never grew by more. In Python,
+float64 C-contiguous arrays, which is what numpy creates by default, are read where they are, and so is any other
+contiguous float64 buffer, not only numpy. Any other input is converted
+first, which costs a temporary 8 bytes per object for each converted
+coordinate array: a float32 array, a list, or the columns of an (N, 3) array,
+which are strided; pass such an array whole, as `MeshGrid(pos, cellsize)`, to
+read it in place. The copy is freed when the constructor returns, but the
+allocator may keep the memory in the process.
 
 ## Errors
 
@@ -469,10 +468,8 @@ concurrently on one grid from any number of threads, and each call returns
 what it would return alone. `addObject` and `removeObject` may not run while
 any other thread uses the grid; the grid takes no lock, so the caller must
 ensure this. A container passed to a C++ query, or an `out=` array in Python,
-must not be accessed by another thread until the call returns. The library
-starts no threads: a batch runs on the calling thread, and parallel work is
-divided by the caller, for instance by giving each thread a slice of the
-query points.
+must not be accessed by another thread until the call returns. A batch can
+also share its own queries among threads; see [workers](#workers).
 
 In Python, a batch releases the GIL while its queries run, so other Python
 threads continue and may query the same grid. The module declares that it
@@ -480,10 +477,45 @@ does not require the GIL, so on a free-threaded build of CPython (3.14t)
 importing it leaves the GIL disabled, and threads query in parallel under the
 same rules.
 
+## Workers
+
+Every batch can share its queries among threads, which it starts for the
+call. Its last argument gives their number: `meshsearch::Workers` in C++,
+after `Rmin` where there is one, and the keyword-only `workers=` in Python.
+One, the default, runs the batch in the calling thread. **Results do not
+depend on the number of workers**: any number gives the same indices and
+counts, in the same order, and the same error on invalid input.
+
+```{literalinclude} ../examples/example.py
+:language: python
+:start-at: "alone = grid.nearest_objects(10, qx, qy, qz)"
+:end-at: "assert all(np.array_equal(a, b) for a, b in zip(balls, grid.close_objects(qx, qy, qz, 0.05)))"
+```
+
+```{literalinclude} ../examples/example.cpp
+:language: cpp
+:start-at: "const meshsearch::Workers every(-1);"
+:end-at: "&& balls.indices == single.indices && balls.offsets == single.offsets;"
+```
+
+`workers=-1`, or `Workers(-1)`, uses every core available to the process: on
+Linux the cores of its CPU affinity set, which is what a job scheduler
+assigns, elsewhere every core of the machine. On processors whose cores differ
+in speed, such as Apple's, a number equal to the fast cores can be quicker: on
+the machine of the [performance page](benchmark.md#workers), eight workers
+beat ten on clustered data at 10⁷ points. A number above the cores is
+accepted but gains nothing. A batch too small to share uses fewer threads, or
+one, and if a thread cannot be started the batch continues on fewer.
+
+More than one worker suits a large batch in a process that is otherwise idle.
+A program that already runs batches from threads of its own, as in
+[threads](#threads), should leave each at one worker, so that the two do not
+compete for the same cores.
+
 ## Reproducibility
 
 **The same input gives the same results, in the same order, on Linux and
-macOS, on x86-64 and ARM, and with any number of threads.** The same input
+macOS, on x86-64 and ARM, with any number of threads and of workers.** The same input
 means the same coordinates in the same order, the same cell side and options,
 the same sequence of additions and removals, and the same queries. This
 covers the order of the indices `closeObjects` returns, the order of objects
