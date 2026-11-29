@@ -252,6 +252,11 @@ raises `meshsearch.IndexError`. A list or tuple is converted by numpy first.
 An argument that has a length makes the call a batch, so a one-element list
 returns a one-element result.
 
+The package is typed. It installs the stub of its module, so a type checker
+such as mypy knows from the arguments whether a call is a single query or a
+batch, and what it returns: an `int` or an array of `uint32`, for instance.
+The [Python reference](python.rst) shows the types.
+
 ```{literalinclude} ../examples/example_batch.py
 :language: python
 :start-at: "queries = rng.random((50_000, 3))"

@@ -20,6 +20,12 @@
   meshsearch's sources only.
 - `python -m meshsearch --cmake-dir` prints the directory to pass to CMake as
   `meshsearch_DIR`.
+- The Python package is typed: the wheel carries a stub of the module,
+  generated when it is built, and a `py.typed` marker. Type checkers tell the
+  single form of a query from its batch by the arguments, and know the element
+  type of every array returned. The signatures in the docstrings name the
+  same types, in place of `object`, through a few shorthands that
+  `help(meshsearch)` and the Python reference explain.
 
 ### Changed
 
@@ -63,6 +69,13 @@ timings are in the benchmark page.
 - An index batch may answer into the container holding its indices for every
   batch form: `closeObjects(b.indices, R, b)` returned undefined results
   before. Only `nearestObject` and `nearestObjects` allowed it.
+- In Python, complex numbers and arrays of objects raise `TypeError` wherever
+  real numbers are read: as coordinates, as documented, in both constructors
+  and in every single query, `add_object` included, and as `cellsize`,
+  `rmax`, `rmin` and `limits`. A numpy complex number or array was taken
+  before, its imaginary part dropped with numpy's `ComplexWarning`, and an
+  array of objects was converted element by element. The coordinates of the
+  batched queries already refused both.
 
 
 ## 0.3.0 — 2026-11-25
