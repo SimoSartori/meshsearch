@@ -532,13 +532,19 @@ namespace nanobind::detail {
 }
 
 
-NB_MODULE(meshsearch, m)
+// The module is meshsearch._core, re-exported by the package meshsearch, whose
+// __init__.py is the one place the public names are imported from.
+NB_MODULE(_core, m)
 {
-  m.doc() =
-    "A uniform cubic mesh over a set of points, for neighbour queries.\n\n"
-    "MeshGrid holds the points and answers the queries; Batch is what a\n"
-    "batched close_objects returns; Error and IndexError are the errors the\n"
-    "grid raises.";
+  m.doc() = "The compiled module of meshsearch. Import its names from meshsearch.";
+
+  // nanobind names every type and function after the __name__ of the module
+  // that defines it, in its C-level type name as well as in __module__. The
+  // module is called meshsearch while they are created, so that reprs, error
+  // messages, signatures and pickles show meshsearch.X, the name a caller
+  // imports, and its own name is restored at the end.
+  const nb::object module_name = m.attr("__name__");
+  m.attr("__name__") = "meshsearch";
 
   // The C++ hierarchy is mirrored: meshsearch::IndexError derives from
   // meshsearch::Error, so meshsearch.IndexError derives from meshsearch.Error
@@ -1343,4 +1349,6 @@ NB_MODULE(meshsearch, m)
          "the grid.\n\n"
          "Raises meshsearch.Error if the point is outside the box, or if\n"
          "4294967295 indices have already been issued.");
+
+  m.attr("__name__") = module_name;
 }

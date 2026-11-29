@@ -1,0 +1,51 @@
+# meshsearchConfig.cmake of the Python wheel.
+#
+# The wheel ships meshsearch as source: this file creates, in the consumer's
+# build, the static library target meshsearch::meshsearch from the sources
+# installed next to it, compiled with the consumer's compiler and build type.
+# It is found through -Dmeshsearch_DIR=$(python -m meshsearch --cmake-dir), or
+# by scikit-build-core, which puts site-packages on CMAKE_PREFIX_PATH.
+
+if (TARGET meshsearch::meshsearch)
+  return()
+endif()
+
+if (NOT CMAKE_CXX_COMPILER_LOADED)
+  message(FATAL_ERROR "meshsearch is built from source: enable the CXX language before find_package(meshsearch)")
+endif()
+
+if (TARGET meshsearch)
+  message(FATAL_ERROR "meshsearch: the build already has a target named meshsearch that is not meshsearch::meshsearch")
+endif()
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+get_filename_component(_meshsearch_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
+set(_meshsearch_sources @MESHSEARCH_WHEEL_SOURCES@)
+list(TRANSFORM _meshsearch_sources PREPEND "${_meshsearch_root}/src/")
+
+add_library(meshsearch STATIC ${_meshsearch_sources})
+add_library(meshsearch::meshsearch ALIAS meshsearch)
+
+target_include_directories(meshsearch PUBLIC "${_meshsearch_root}/include")
+target_compile_features(meshsearch PUBLIC cxx_std_17)
+
+# The results depend on these two, so they apply to meshsearch's sources
+# whatever the consumer sets, and reach none of the consumer's own. No a*b+c is
+# fused into one FMA, so distances, and with them boundary and tie decisions,
+# are the same on every platform; -fno-math-errno lets sqrt compile to the
+# instruction.
+if (NOT MSVC)
+  target_compile_options(meshsearch PRIVATE -ffp-contract=off -fno-math-errno)
+endif()
+
+# The archive may be linked into a shared object, a Python module for one.
+set_target_properties(meshsearch PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Batch queries may run on several std::threads.
+target_link_libraries(meshsearch PUBLIC Threads::Threads)
+
+unset(_meshsearch_sources)
+unset(_meshsearch_root)

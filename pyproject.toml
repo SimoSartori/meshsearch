@@ -29,6 +29,9 @@ benchmark = ["pytest", "scipy", "scikit-learn", "psutil"]
 [tool.scikit-build]
 minimum-version = "0.11"
 build-dir = "build/{wheel_tag}"
+# The Python files of the package; the compiled module meshsearch._core and the
+# C++ files the wheel carries are installed into it by CMake.
+wheel.packages = ["python/meshsearch"]
 
 [tool.scikit-build.cmake.define]
 MESHSEARCH_BUILD_PYTHON = "ON"
