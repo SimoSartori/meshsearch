@@ -2,7 +2,8 @@
 
 MeshGrid holds the points and answers the queries; Batch is what a
 batched close_objects returns; Error and IndexError are the errors the
-grid raises.
+grid raises. IndexError is not in __all__, so that a star import does not
+shadow the built-in; import it as meshsearch.IndexError.
 
 The signatures that help() prints give the type of every argument. Eight of
 the names in them are shorthands, and mean:
@@ -34,6 +35,6 @@ numbers and arrays of objects are not real numbers, and raise TypeError
 where a coordinate is expected.
 """
 
-from ._core import Batch, Error, IndexError, MeshGrid, __version__
+from ._core import Batch, Error, IndexError as IndexError, MeshGrid, __version__
 
-__all__ = ["Batch", "Error", "IndexError", "MeshGrid", "__version__"]
+__all__ = ["Batch", "Error", "MeshGrid", "__version__"]

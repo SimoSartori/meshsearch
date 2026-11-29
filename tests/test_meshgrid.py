@@ -232,6 +232,16 @@ def test_index_error_derives_from_python_index_error():
     assert issubclass(meshsearch.IndexError, IndexError)
 
 
+def test_a_star_import_does_not_shadow_the_builtin_index_error():
+    # IndexError is left out of __all__ so that "from meshsearch import *" keeps
+    # the built-in; it stays reachable as meshsearch.IndexError.
+    assert "IndexError" not in meshsearch.__all__
+    assert issubclass(meshsearch.IndexError, IndexError) and meshsearch.IndexError is not IndexError
+    namespace = {}
+    exec("from meshsearch import *", namespace)
+    assert "IndexError" not in namespace
+
+
 def test_index_error_also_derives_from_meshsearch_error():
     """The C++ hierarchy is mirrored: IndexError is an Error there too."""
     assert issubclass(meshsearch.IndexError, meshsearch.Error)
