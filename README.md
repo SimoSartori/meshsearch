@@ -29,7 +29,7 @@ Wheels are published for Linux (x86_64 and aarch64) and macOS (arm64 and
 x86_64); elsewhere pip builds the module from source, which needs CMake 3.16
 or later and a C++17 compiler. The wheels include free-threaded CPython 3.14t, where the module runs
 without re-enabling the GIL
-([threads](https://simosartori.github.io/meshsearch/guide.html#threads)).
+([threads](https://simosartori.github.io/meshsearch/batches.html#workers-and-threads)).
 Built and tested on Linux (GCC, Clang) and macOS (Apple clang); other
 platforms are untested.
 
@@ -73,7 +73,7 @@ sources and a CMake package that builds `meshsearch::meshsearch` in your tree.
 Configure with `-Dmeshsearch_DIR="$(python -m meshsearch --cmake-dir)"`; a
 scikit-build-core package that lists meshsearch among its build requirements
 finds it with no setting. The
-[guide](https://simosartori.github.io/meshsearch/guide.html#using-meshsearch-from-another-package)
+[guide](https://simosartori.github.io/meshsearch/downstream.html)
 explains both.
 
 Built as part of your project, by `FetchContent` or by the CMake package of a
