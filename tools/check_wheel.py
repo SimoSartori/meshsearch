@@ -3,8 +3,9 @@
     python tools/check_wheel.py WHEEL [WHEEL ...]
 
 A wheel holds the package meshsearch (its Python files, the compiled module
-_core, the public headers, the library sources with their private headers and
-the CMake package that builds them) and its dist-info, and nothing else. The
+_core with its type stub and the py.typed marker that tells type checkers to
+read it, the public headers, the library sources with their private headers
+and the CMake package that builds them) and its dist-info, and nothing else. The
 compiled module is the only binary: no library is prebuilt, since the CMake
 package builds the library from source in the consumer's tree. A file the list
 does not name, a missing one, or any other library or object file fails the
@@ -19,6 +20,8 @@ import zipfile
 PACKAGE = {
     "meshsearch/__init__.py",
     "meshsearch/__main__.py",
+    "meshsearch/_core.pyi",
+    "meshsearch/py.typed",
     "meshsearch/include/meshsearch/MeshGrid.h",
     "meshsearch/include/meshsearch/Version.h",
     "meshsearch/src/MeshGrid.cpp",

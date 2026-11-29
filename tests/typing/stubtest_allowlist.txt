@@ -1,0 +1,14 @@
+# Entries stubtest is told to accept, each with the reason. An entry that
+# no longer matches anything fails the check (--ignore-unused-allowlist is
+# not given), so none outlives its reason.
+
+# Two differences between the class and its stub, both of the type object
+# and neither of anything a caller writes:
+#  - its metaclass is nanobind's nb_type, as for every class nanobind binds.
+#    The stub cannot name it: nanobind is a build requirement, not installed
+#    with the wheel, and ships no stub of its own types.
+#  - it is a C type with a layout of its own, which stubtest wants marked
+#    with typing_extensions.disjoint_base (PEP 800). The mark only matters to
+#    a class inheriting from MeshGrid and from another C type at once, and a
+#    type checker older than the decorator would not know the name.
+meshsearch\._core\.MeshGrid
