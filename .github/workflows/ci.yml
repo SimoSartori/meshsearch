@@ -126,14 +126,60 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: ${{ runner.temp }}
         run: |
-          module=$("$RUNNER_TEMP/venv/bin/python" -c "import meshsearch; print(meshsearch.__file__)")
+          module=$("$RUNNER_TEMP/venv/bin/python" -c "import meshsearch._core; print(meshsearch._core.__file__)")
           if nm -D --defined-only "$module" | c++filt | grep "meshsearch::"; then
             exit 1
           fi
 
-      # The C++ install rules are off under scikit-build-core.
-      - name: The wheel installs no C++ library or header
+      # The C++ install rules are off under scikit-build-core. The package
+      # carries the library as source; the module is its only binary.
+      - name: The package installs no prebuilt library but the module
         run: |
-          if "$RUNNER_TEMP/venv/bin/python" -m pip show -f meshsearch | grep -E '\.(a|h)$'; then
+          if "$RUNNER_TEMP/venv/bin/python" -m pip show -f meshsearch \
+              | grep -E '\.(a|lib|o|dylib|dll|so|pyd)$|\.so\.' | grep -v 'meshsearch/_core\.'; then
             exit 1
           fi
+
+  consumers:
+    name: consumers of the wheel on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+
+    # The wheel carries the headers, the library sources and a CMake package
+    # that builds them. Two consumers in tests/consumers build against an
+    # installed wheel with no network access: a plain CMake project and a
+    # scikit-build-core package. Each matches the determinism hashes and is
+    # checked for the compile flags the results depend on.
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build the wheel
+        run: python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/wheelhouse"
+
+      - name: The wheel holds exactly the expected files
+        run: python tools/check_wheel.py "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl
+
+      - name: Install the wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl
+
+      # The scikit-build-core consumer is built with pip --no-index from this
+      # directory alone: its backend and the wheel's dependencies are fetched
+      # here, before the build.
+      - name: Fetch the consumer's build requirements
+        run: >-
+          "$RUNNER_TEMP/venv/bin/python" -m pip download --dest "$RUNNER_TEMP/wheelhouse"
+          scikit-build-core "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl
+
+      - name: Build and run both consumers
+        run: >-
+          bash tests/consumers/run.sh "$RUNNER_TEMP/venv/bin/python"
+          "$RUNNER_TEMP/wheelhouse" "$RUNNER_TEMP/consumers"

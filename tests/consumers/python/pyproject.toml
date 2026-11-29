@@ -1,0 +1,21 @@
+# A Python package whose extension module uses meshsearch's C++ library, as
+# otswap's does. meshsearch is a build requirement: pip installs its wheel in
+# the isolated build environment, and scikit-build-core, which puts that
+# environment's site-packages on CMAKE_PREFIX_PATH, lets find_package find the
+# wheel's CMake package with no further setting.
+
+[build-system]
+requires = ["scikit-build-core >= 0.11", "meshsearch >= 0.3, < 0.4"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "meshsearch-consumer"
+version = "0.1.0"
+description = "Tests that a scikit-build-core package builds against the meshsearch wheel"
+requires-python = ">= 3.10"
+
+[tool.scikit-build]
+minimum-version = "0.11"
+
+[tool.scikit-build.cmake.define]
+FETCHCONTENT_FULLY_DISCONNECTED = "ON"

@@ -39,6 +39,16 @@ option(MESHSEARCH_INSTALL "Generate the C++ install rules" ${MESHSEARCH_INSTALL_
 
 include(GNUInstallDirs)
 
+# The version compatibility of both CMake packages, the classic install's and
+# the wheel's. From 1.0 a request for major version N accepts any N.x.y.
+# Before it a minor release may change the interface, so a request for 0.2
+# accepts any 0.2.x and nothing else.
+if (PROJECT_VERSION_MAJOR EQUAL 0)
+  set(MESHSEARCH_COMPATIBILITY SameMinorVersion)
+else()
+  set(MESHSEARCH_COMPATIBILITY SameMajorVersion)
+endif()
+
 # No a*b+c is fused into one FMA: whether the compiler contracts depends on the
 # compiler and the instruction set, so contraction would make distances, and
 # with them boundary and tie decisions, depend on the platform. Private, so it
@@ -53,7 +63,12 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
   list(APPEND MESHSEARCH_PRIVATE_OPTIONS -Wall -Wextra)
 endif()
 
-add_library(meshsearch STATIC src/MeshGrid.cpp src/MeshGridBatch.cpp src/MeshGridWhole.cpp)
+# The sources and the headers private to them. Listed once: the wheel installs
+# the same files, and its CMake package builds them in the consumer's tree.
+set(MESHSEARCH_SOURCES src/MeshGrid.cpp src/MeshGridBatch.cpp src/MeshGridWhole.cpp)
+set(MESHSEARCH_PRIVATE_HEADERS src/MeshGridWalk.h src/MeshGridWhole.h)
+
+add_library(meshsearch STATIC ${MESHSEARCH_SOURCES})
 add_library(meshsearch::meshsearch ALIAS meshsearch)
 
 # The archive gets linked into the Python module, which is a shared object.
@@ -140,8 +155,7 @@ if (MESHSEARCH_BUILD_TESTS)
 
   # The walk test compiles the library sources itself with NDEBUG undefined,
   # so the library's internal assertions run whatever the build type.
-  add_executable(test_walk_debug tests/test_walk_debug.cpp
-    src/MeshGrid.cpp src/MeshGridBatch.cpp src/MeshGridWhole.cpp)
+  add_executable(test_walk_debug tests/test_walk_debug.cpp ${MESHSEARCH_SOURCES})
   target_include_directories(test_walk_debug PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include ${MESHSEARCH_GENERATED_DIR})
   target_link_libraries(test_walk_debug PRIVATE Threads::Threads)
@@ -190,13 +204,44 @@ if (MESHSEARCH_BUILD_PYTHON)
     OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
   find_package(nanobind CONFIG REQUIRED)
 
-  # The module is named meshsearch; the target cannot be, the library is.
+  # The compiled module is meshsearch._core; the Python files of the package
+  # (python/meshsearch) are added to the wheel by scikit-build-core.
   nanobind_add_module(meshsearch_python NB_STATIC FREE_THREADED python/meshsearch_python.cpp)
-  set_target_properties(meshsearch_python PROPERTIES OUTPUT_NAME meshsearch)
+  set_target_properties(meshsearch_python PROPERTIES OUTPUT_NAME _core)
   target_link_libraries(meshsearch_python PRIVATE meshsearch)
   target_compile_options(meshsearch_python PRIVATE ${MESHSEARCH_PRIVATE_OPTIONS})
 
-  install(TARGETS meshsearch_python LIBRARY DESTINATION .)
+  install(TARGETS meshsearch_python LIBRARY DESTINATION meshsearch)
+
+  # The wheel also carries the library as source, for C++ builds that use the
+  # pip-installed meshsearch: the public headers, the sources with their
+  # private headers, and a CMake package that builds them in the consumer's
+  # tree (cmake/meshsearchWheelConfig.cmake.in). No library is prebuilt, so
+  # the consumer's compiler, standard library and build type are the ones
+  # used. Only meshsearch's own wheel installs them: a parent project that
+  # builds meshsearch as a subproject leaves MESHSEARCH_BUILD_PYTHON off.
+  if (DEFINED SKBUILD)
+    include(CMakePackageConfigHelpers)
+
+    install(FILES include/meshsearch/MeshGrid.h ${MESHSEARCH_GENERATED_DIR}/meshsearch/Version.h
+            DESTINATION meshsearch/include/meshsearch)
+    install(FILES ${MESHSEARCH_SOURCES} ${MESHSEARCH_PRIVATE_HEADERS} DESTINATION meshsearch/src)
+
+    string(REPLACE "src/" "" MESHSEARCH_WHEEL_SOURCES "${MESHSEARCH_SOURCES};${MESHSEARCH_PRIVATE_HEADERS}")
+    string(REPLACE ";" " " MESHSEARCH_WHEEL_SOURCES "${MESHSEARCH_WHEEL_SOURCES}")
+    configure_file(cmake/meshsearchWheelConfig.cmake.in
+      ${CMAKE_CURRENT_BINARY_DIR}/wheel/meshsearchConfig.cmake @ONLY)
+
+    # The sources build for any architecture, so unlike the classic install's
+    # version file this one does not check the pointer size.
+    write_basic_package_version_file(
+      ${CMAKE_CURRENT_BINARY_DIR}/wheel/meshsearchConfigVersion.cmake
+      COMPATIBILITY ${MESHSEARCH_COMPATIBILITY} ARCH_INDEPENDENT)
+
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/wheel/meshsearchConfig.cmake
+                  ${CMAKE_CURRENT_BINARY_DIR}/wheel/meshsearchConfigVersion.cmake
+            DESTINATION meshsearch/cmake)
+  endif()
 endif()
 
 if (MESHSEARCH_INSTALL)
@@ -218,14 +263,6 @@ if (MESHSEARCH_INSTALL)
     ${CMAKE_CURRENT_BINARY_DIR}/meshsearchConfig.cmake
     INSTALL_DESTINATION ${MESHSEARCH_CMAKE_DIR})
 
-  # From 1.0 a request for major version N accepts any N.x.y. Before it a minor
-  # release may change the interface, so a request for 0.2 accepts any 0.2.x
-  # and nothing else.
-  if (PROJECT_VERSION_MAJOR EQUAL 0)
-    set(MESHSEARCH_COMPATIBILITY SameMinorVersion)
-  else()
-    set(MESHSEARCH_COMPATIBILITY SameMajorVersion)
-  endif()
   write_basic_package_version_file(
     ${CMAKE_CURRENT_BINARY_DIR}/meshsearchConfigVersion.cmake
     COMPATIBILITY ${MESHSEARCH_COMPATIBILITY})
