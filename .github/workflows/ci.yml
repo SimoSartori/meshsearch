@@ -76,6 +76,18 @@ jobs:
           cmake --build build-subproject-consumer
           ./build-subproject-consumer/consumer
 
+      # The two CMake blocks of README.md, cut out of it: find_package against
+      # the installed tree, and FetchContent given this checkout, so that
+      # nothing is fetched
+      - name: Build the README's CMake blocks
+        run: |
+          cmake -S tests/cmake/readme -B build-readme-find -DMESHSEARCH_README_BLOCK=0 -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
+          cmake --build build-readme-find
+          ./build-readme-find/your_target
+          cmake -S tests/cmake/readme -B build-readme-fetch -DMESHSEARCH_README_BLOCK=1 -DFETCHCONTENT_SOURCE_DIR_MESHSEARCH="$GITHUB_WORKSPACE"
+          cmake --build build-readme-fetch
+          ./build-readme-fetch/your_target
+
   python:
     name: python ${{ matrix.python }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -186,10 +198,12 @@ jobs:
         os: [ubuntu-24.04, macos-latest]
 
     # The wheel carries the headers, the library sources and a CMake package
-    # that builds them. Two consumers in tests/consumers build against an
-    # installed wheel with no network access: a plain CMake project and a
-    # scikit-build-core package. Each matches the determinism hashes and is
-    # checked for the compile flags the results depend on.
+    # that builds them. The two consumers of examples/downstream, the files
+    # the guide quotes, build against an installed wheel with no network
+    # access: a plain CMake project and a scikit-build-core package with a
+    # nanobind module. tests/consumers/run.sh adds the determinism cases to
+    # each build, matches them with the recorded hashes and checks the compile
+    # flags the results depend on.
     steps:
       - uses: actions/checkout@v7
 
@@ -209,12 +223,12 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -m pip install "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl
 
       # The scikit-build-core consumer is built with pip --no-index from this
-      # directory alone: its backend and the wheel's dependencies are fetched
-      # here, before the build.
+      # directory alone: its backend, nanobind and the wheel's dependencies
+      # are fetched here, before the build.
       - name: Fetch the consumer's build requirements
         run: >-
           "$RUNNER_TEMP/venv/bin/python" -m pip download --dest "$RUNNER_TEMP/wheelhouse"
-          scikit-build-core "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl
+          scikit-build-core nanobind "$RUNNER_TEMP"/wheelhouse/meshsearch-*.whl
 
       - name: Build and run both consumers
         run: >-

@@ -1,7 +1,9 @@
-// The extension module meshsearch_consumer, written against the CPython C API
-// so that it needs no binding library: hashes() returns the determinism cases
-// computed with the meshsearch the build found, as a dict of key to SHA-256
-// hex digest, and meshsearch_version is MESHSEARCH_VERSION.
+// The extension module meshsearch_consumer, which determinism.cmake adds to
+// the build of the scikit-build-core consumer, examples/downstream/python.
+// Written against the CPython C API, so that it needs nothing from the
+// consumer's binding library: hashes() returns the determinism cases computed
+// with the meshsearch the build found, as a dict of key to SHA-256 hex
+// digest, and meshsearch_version is MESHSEARCH_VERSION.
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
