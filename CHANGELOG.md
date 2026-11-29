@@ -41,8 +41,8 @@
 - Large index batches of `countObjects` and `closeObjects` walk each cell's
   neighbourhood once for all the queries in that cell; the gain is largest
   on clustered data.
-- `closeObjects` is faster at large radii and in batches, most of all with
-  Clang; results and their order are unchanged.
+- `closeObjects` is faster, most of all on clustered data and with Clang;
+  results and their order are unchanged.
 
 Results and their order are unchanged by all of the above. Measured
 timings are in the benchmark page.
