@@ -9,7 +9,7 @@ answers radius queries on clustered data 5.8 times faster.
 
 It achieves this with a cell list, a uniform mesh of cubic cells over the
 domain, so that each query examines only the cells that can hold a result.
-Results are [reproducible](guide.md#reproducibility): the same input gives
+Results are [reproducible](grid-over-time.md#reproducibility): the same input gives
 the same results, in the same order, on Linux and macOS, on x86-64 and ARM.
 Any axis of the domain may be periodic.
 
@@ -26,7 +26,7 @@ Any axis of the domain may be periodic.
 ```
 
 The cell side, 0.2 here, is two *mean separations* of these points, the
-typical distance between neighbours. The [guide](guide.md#choosing-the-cell-side)
+typical distance between neighbours. The [guide](getting-started.md#choosing-the-cell-side)
 explains how to choose it, and why the limits are given explicitly.
 
 ## The pages
